@@ -135,6 +135,27 @@ class AppState extends ChangeNotifier {
   };
   /// Named print presets: name → component flags. Saved from the print preview.
   Map<String, Map<String, bool>> printPresets = {};
+
+  // ------------------------------------------------------------- SMS content
+  /// What to include when texting a prescription/reminder (see sms_content.dart).
+  Map<String, bool> smsComp = {
+    'greeting': true,
+    'clinic': true,
+    'doctor': true,
+    'pmdc': false,
+    'phc': false,
+    'patient': true,
+    'dx': true,
+    'rx': true,
+    'dose': true,
+    'follow': true,
+    'fee': false,
+    'contact': true,
+  };
+  Map<String, Map<String, bool>> smsPresets = {};
+  String cloudUrl = '';
+  String cloudSecret = '';
+  bool cloudAuto = false;
   bool insAdmin = false;
   bool showSample = true;
   bool dark = false; // dark mode
@@ -928,6 +949,33 @@ class AppState extends ChangeNotifier {
     touch();
   }
 
+  // --------------------------------------------------------------- SMS presets
+  void saveSmsPreset(String name) {
+    final n = name.trim();
+    if (n.isEmpty) return;
+    smsPresets[n] = Map<String, bool>.from(smsComp);
+    touch();
+  }
+
+  void applySmsPreset(String name) {
+    final p = smsPresets[name];
+    if (p == null) return;
+    smsComp = {for (final k in smsComp.keys) k: (p[k] ?? false)};
+    touch();
+  }
+
+  void deleteSmsPreset(String name) {
+    smsPresets.remove(name);
+    touch();
+  }
+
+  void resetSmsComp() {
+    smsComp = {
+      for (final k in smsComp.keys) k: !(k == 'pmdc' || k == 'phc' || k == 'fee')
+    };
+    touch();
+  }
+
   void setMod(String k, bool on) {
     if (k == 'mat') {
       modMat = on;
@@ -1246,6 +1294,11 @@ class AppState extends ChangeNotifier {
         'pdef': pdef,
         'printComp': printComp,
         'printPresets': printPresets,
+        'smsComp': smsComp,
+        'smsPresets': smsPresets,
+        'cloudUrl': cloudUrl,
+        'cloudSecret': cloudSecret,
+        'cloudAuto': cloudAuto,
         'insAdmin': insAdmin,
         'showSample': showSample,
         'dark': dark,
@@ -1297,6 +1350,18 @@ class AppState extends ChangeNotifier {
       for (final k in ['clinic', 'doctor', 'pmdc', 'phc', 'ntn', 'address', 'patient', 'mr', 'age', 'sex', 'allergies', 'vitals', 'dx', 'signature', 'qr', 'letterRx', 'letterDx'])
         k: pc.containsKey(k) ? (pc[k] == true) : (k == 'letterRx' || k == 'letterDx' ? false : true)
     };
+    final sc = jmap(j['smsComp']);
+    smsComp = {
+      for (final k in ['greeting', 'clinic', 'doctor', 'pmdc', 'phc', 'patient', 'dx', 'rx', 'dose', 'follow', 'fee', 'contact'])
+        k: sc.containsKey(k) ? (sc[k] == true) : (k == 'pmdc' || k == 'phc' || k == 'fee' ? false : true)
+    };
+    smsPresets = {
+      for (final e in jmap(j['smsPresets']).entries)
+        if (e.value is Map) e.key: {for (final c in jmap(e.value).entries) c.key: c.value == true}
+    };
+    cloudUrl = js(j['cloudUrl']);
+    cloudSecret = js(j['cloudSecret']);
+    cloudAuto = jb(j['cloudAuto']);
     insAdmin = jb(j['insAdmin']);
     showSample = jb(j['showSample'], true);
     dark = jb(j['dark']);
@@ -1393,6 +1458,21 @@ class AppState extends ChangeNotifier {
   /// Encrypted export (base64). For cloud storage / off-device backup.
   Future<String> exportEncrypted() async =>
       await crypto.encryptString(const JsonEncoder.withIndent(' ').convert(toJson()));
+
+  /// Restores state from an encrypted blob produced by [exportEncrypted].
+  Future<bool> restoreEncrypted(String blob) async {
+    try {
+      final plain = await crypto.decryptString(blob.trim());
+      final j = jsonDecode(plain);
+      if (j is Map) {
+        loadJson(Map<String, dynamic>.from(j));
+        normalise();
+        await saveNow();
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
 
   /// FHIR-ish structured export: a Bundle of Patient and Condition resources.
   /// This is a starting point for HL7 FHIR / HIMS interoperability, not a full

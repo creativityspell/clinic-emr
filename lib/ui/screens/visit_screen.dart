@@ -8,6 +8,7 @@ import '../../print/paper.dart';
 import '../../print/print_service.dart';
 import '../icd_picker.dart';
 import '../med_picker.dart';
+import '../sms_composer.dart';
 import '../widgets.dart';
 import 'common.dart';
 
@@ -36,7 +37,10 @@ Widget visitScreen(BuildContext context) {
       padding: const EdgeInsets.only(bottom: 18),
       child: Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, runSpacing: 10, children: [
         Seg(items: [for (final k in steps) [k, kVisitLabel[k]!]], value: app.vt, onChanged: app.go),
-        Btn('Print…', sm: true, onTap: () => printVisitMenu(context, p)),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          Btn('Message', sm: true, onTap: () => showSmsComposer(context, p)),
+          Btn('Print…', sm: true, onTap: () => printVisitMenu(context, p)),
+        ]),
       ]),
     ),
     body,

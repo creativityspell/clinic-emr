@@ -24,6 +24,7 @@ dependencies:
   qr: ^3.0.2
   sqlite3: ^2.4.0
   sqlite3_flutter_libs: ^0.5.20
+  http: ^1.7.0
 
 dev_dependencies:
   flutter_test:

@@ -7,6 +7,7 @@ import '../../core/util.dart';
 import '../../data/app_state.dart';
 import '../../data/attachments.dart';
 import '../../data/auth.dart';
+import '../../data/cloud_sync.dart';
 import '../../data/constants.dart';
 import '../../data/models.dart';
 import '../../data/reports.dart';
@@ -698,7 +699,7 @@ class _SysPanelState extends State<SysPanel> with FormCtls<SysPanel> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const H('Data and backup', info: 'backup'),
         Tot('Storage', 'On this device'),
-        Tot('Cloud sync', 'Not connected'),
+        Tot('Cloud sync', app.cloudUrl.isEmpty ? 'Not configured' : 'Configured'),
         Tot('Last backup', app.lastBk.isEmpty ? 'Not yet' : app.lastBk),
         const VGap(10),
         Wrap(spacing: 10, runSpacing: 8, children: [
@@ -721,7 +722,38 @@ class _SysPanelState extends State<SysPanel> with FormCtls<SysPanel> {
           Btn(showRestore ? 'Hide restore' : 'Restore from a backup', onTap: () => setState(() => showRestore = !showRestore)),
         ]),
         const VGap(8),
-        const Hint('Everything is saved on this device automatically. Cloud sync is not connected yet, so use Export all data now and then to keep a copy somewhere else (email it to yourself or save it to a drive).'),
+        const Hint('Everything is saved on this device automatically. Cloud sync is optional — it keeps an encrypted copy in your own free storage so you can restore on another device.'),
+        const VGap(14),
+        const H('Cloud sync', info: 'backup'),
+        const VGap(6),
+        BField(key: const ValueKey('cloud-url'), value: app.cloudUrl, hint: 'Worker URL, e.g. https://clinic-sync.name.workers.dev', onChanged: (v) {
+          app.cloudUrl = v;
+          app.touch();
+        }),
+        const VGap(8),
+        BField(key: const ValueKey('cloud-secret'), value: app.cloudSecret, hint: 'Shared secret', onChanged: (v) {
+          app.cloudSecret = v;
+          app.touch();
+        }),
+        CheckRow(value: app.cloudAuto, label: 'Auto-sync after changes', onChanged: (v) {
+          app.cloudAuto = v;
+          app.touch();
+        }),
+        const VGap(8),
+        Wrap(spacing: 10, runSpacing: 8, children: [
+          Btn('Back up to cloud', onTap: () async {
+            final r = await CloudSync.backup();
+            app.toast(r);
+          }),
+          Btn('Restore from cloud', onTap: () async {
+            final ok = await confirmBox(context, 'Restore from cloud?', 'This replaces everything on this device with the latest cloud backup.', yes: 'Restore');
+            if (!ok) return;
+            final r = await CloudSync.restore();
+            app.toast(r);
+            _load();
+          }),
+        ]),
+        const Hint('Deploy the free Worker in cloud/worker.js on Cloudflare, then paste its URL and secret here. The data is AES-encrypted before it leaves the device.'),
         if (showRestore) ...[
           const Lbl('Paste the exported backup text here', top: 16),
           Field(ctl('rs'), lines: 4, hint: '{ "patients": [ ... ] }'),
