@@ -19,7 +19,10 @@ class CloudSync {
     try {
       final blob = await app.exportEncrypted();
       final res = await http.put(Uri.parse('$base/backup'), headers: _headers(), body: blob);
-      if (res.statusCode >= 200 && res.statusCode < 300) return 'Backed up';
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        app.markCloud();
+        return 'Backed up';
+      }
       return 'Failed (${res.statusCode})';
     } catch (e) {
       return 'Error: $e';

@@ -122,10 +122,10 @@ class ConsultPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final lock = p.signed;
     Future<void> addDx() async {
-      final c = await showIcdPicker(context);
-      if (c == null) return;
-      p.dxs.add(Diagnosis(code: c.code, text: c.title));
-      app.touch();
+      await showIcdPicker(context, onPick: (c) {
+        p.dxs.add(Diagnosis(code: c.code, text: c.title));
+        app.touch();
+      });
     }
 
     Widget dxRow(int i) {
@@ -476,6 +476,39 @@ class _BillPanelState extends State<BillPanel> {
         Wrap(spacing: 10, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
           SizedBox(width: 280, child: Drop(enabled: !lock, value: '$proc', items: [for (var i = 0; i < app.procs.length; i++) '$i'], labels: [for (final x in app.procs) '${x.name} · ${pkr(x.price)}'], onChanged: (v) => setState(() => proc = int.parse(v)))),
           Btn('Add procedure', onTap: lock || app.procs.isEmpty ? null : () => app.billAddProc(p, app.procs[proc].name, app.procs[proc].price)),
+          Btn('Custom procedure…', onTap: lock ? null : () async {
+            final nameC = TextEditingController();
+            final priceC = TextEditingController();
+            final ok = await showDialog<bool>(
+              context: context,
+              builder: (ctx) => Dialog(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 380),
+                  child: Padding(
+                    padding: const EdgeInsets.all(18),
+                    child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('Custom procedure', style: ts(size: 16, w: w65)),
+                      const VGap(12),
+                      Field(nameC, hint: 'Name, e.g. Injection Ceftriaxone'),
+                      const VGap(8),
+                      Field(priceC, hint: 'Price (Rs)', keyboard: TextInputType.number),
+                      const VGap(14),
+                      Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                        Btn('Cancel', sm: true, onTap: () => Navigator.of(ctx).pop(false)),
+                        const HGap(8),
+                        Btn('Add', sm: true, pri: true, onTap: () => Navigator.of(ctx).pop(true)),
+                      ]),
+                    ]),
+                  ),
+                ),
+              ),
+            );
+            final name = nameC.text.trim();
+            final price = double.tryParse(priceC.text.trim());
+            nameC.dispose();
+            priceC.dispose();
+            if (ok == true && name.isNotEmpty && price != null) app.billAddProc(p, name, price);
+          }),
         ]),
         if (p.rx.any((l) => l.src == 'ext')) noteText('${p.rx.where((l) => l.src == 'ext').length} medicine(s) are for the external pharmacy and are not billed here.'),
         if (p.rx.isEmpty) noteText('No prescription yet. Dispensary medicines appear here once prescribed.'),

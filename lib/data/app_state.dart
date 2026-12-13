@@ -88,6 +88,9 @@ class RegForm {
   RegForm({this.name = '', this.father = '', this.sex = '', this.age, this.cnic = '', this.guard = '', this.phone = '', this.city = '', this.visit = 'New', this.allergies = '', this.chronic = '', this.emg = '', this.consent = false});
 }
 
+/// In-progress registration, kept across lock/unlock so typed details survive.
+RegForm? regDraft;
+
 class AppState extends ChangeNotifier {
   // ------------------------------------------------------------- data
   List<Patient> patients = [];
@@ -211,13 +214,44 @@ class AppState extends ChangeNotifier {
   final CryptoService crypto = CryptoService();
   late final StorageService storage = SqliteStorageService(crypto);
 
+  // Save-state tracking (drives the header indicator).
+  bool dirty = false;
+  String savedAt = '';
+  String cloudAt = '';
+  double zoom = 1.0;
+
+  /// 0 = unsaved, 1 = device only, 2 = online only, 3 = device + online.
+  int get saveState {
+    if (dirty) return 0;
+    final hasLocal = savedAt.isNotEmpty;
+    final hasCloud = cloudAt.isNotEmpty;
+    if (hasCloud && (!hasLocal || cloudAt.compareTo(savedAt) >= 0)) return 3;
+    if (hasLocal) return 1;
+    if (hasCloud) return 2;
+    return 0;
+  }
+
+  void setZoom(double z) {
+    zoom = z.clamp(0.7, 1.8);
+    notifyListeners();
+  }
+
+  void markCloud() {
+    cloudAt = DateTime.now().toIso8601String();
+    notifyListeners();
+  }
+
   // ------------------------------------------------------------- basics
   void touch() {
+    dirty = true;
     notifyListeners();
     _scheduleSave();
   }
 
-  void quiet() => _scheduleSave();
+  void quiet() {
+    dirty = true;
+    _scheduleSave();
+  }
 
   void toast(String m) => onToast?.call(m);
 
@@ -454,7 +488,13 @@ class AppState extends ChangeNotifier {
     cur = p.id;
     final m = missing(p);
     toast('Saved · token ${p.tok}${m.isNotEmpty ? ' · ${m.length} details can be added later' : ''}');
-    go(collectFee ? 'bill' : 'queue');
+    // Dispenser (or fee collection) goes straight to billing; the doctor lands on
+    // the patient's profile/consultation.
+    if (collectFee || role != 'doctor') {
+      go('bill');
+    } else {
+      startVisit(p.id, 'visit');
+    }
   }
 
   Patient? findDuplicate({required int? excludeId, required String cnic, required String phone}) {
@@ -1501,6 +1541,9 @@ class AppState extends ChangeNotifier {
   Future<void> saveNow() async {
     if (demoMode) return; // demo changes are never persisted
     await storage.save(toJson());
+    dirty = false;
+    savedAt = DateTime.now().toIso8601String();
+    notifyListeners();
   }
 
   /// Enter demo mode: load sample data in memory without touching real data.

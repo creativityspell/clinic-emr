@@ -97,8 +97,9 @@ class RegForm_ extends StatefulWidget {
 }
 
 class _RegFormState extends State<RegForm_> with FormCtls<RegForm_> {
-  String sex = '', city = '', visit = 'New';
+  String sex = '', city = 'Multan', visit = 'New';
   bool consent = false;
+  bool _saved = false;
   String find = '';
   Patient? get ep => app.patientById(app.edit);
 
@@ -120,11 +121,30 @@ class _RegFormState extends State<RegForm_> with FormCtls<RegForm_> {
       city = p.city;
       visit = p.visit.isEmpty ? 'New' : p.visit;
       consent = p.consent;
+    } else {
+      // Restore a draft typed before the screen locked.
+      final d = regDraft;
+      if (d != null) {
+        ctl('name', d.name);
+        ctl('father', d.father);
+        ctl('age', d.age?.toString() ?? '');
+        ctl('cnic', d.cnic);
+        ctl('guard', d.guard);
+        ctl('phone', d.phone);
+        ctl('all', d.allergies);
+        ctl('chr', d.chronic);
+        ctl('emg', d.emg);
+        sex = d.sex;
+        if (d.city.isNotEmpty) city = d.city;
+        visit = d.visit;
+        consent = d.consent;
+      }
     }
   }
 
   @override
   void dispose() {
+    if (!_saved) regDraft = _form();
     disposeCtls();
     super.dispose();
   }
@@ -213,8 +233,17 @@ class _RegFormState extends State<RegForm_> with FormCtls<RegForm_> {
           Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, runSpacing: 10, spacing: 12, children: [
             Hint('Consultation fee: ${pkr(app.fee)}'),
             Wrap(spacing: 10, runSpacing: 8, children: [
-              Btn('Save', onTap: () => app.saveRegistration(_form(), editId: app.edit)),
-              if (edit == null) Btn('Save and collect fee', pri: true, onTap: () => app.saveRegistration(_form(), collectFee: true)),
+              Btn('Save', onTap: () {
+                _saved = true;
+                regDraft = null;
+                app.saveRegistration(_form(), editId: app.edit);
+              }),
+              if (edit == null)
+                Btn('Save and collect fee', pri: true, onTap: () {
+                  _saved = true;
+                  regDraft = null;
+                  app.saveRegistration(_form(), collectFee: true);
+                }),
             ]),
           ]),
         ]),

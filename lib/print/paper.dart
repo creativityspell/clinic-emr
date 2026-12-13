@@ -55,7 +55,10 @@ class PaperDoc {
   final bool thermal;
   final String title;
   final List<PB> blocks;
-  PaperDoc(this.thermal, this.title, this.blocks);
+
+  /// Paper size chosen in the preview: 'a4', '80' (80 mm roll) or '58' (58 mm roll).
+  String paper;
+  PaperDoc(this.thermal, this.title, this.blocks, {this.paper = ''});
 }
 
 PLine _t(String s, {bool b = false, bool i = false, bool center = false, bool right = false, double top = 0}) => PLine([Span(s, b: b, i: i)], center: center, right: right, top: top);

@@ -68,8 +68,8 @@ class PaperView extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Center(
         child: Container(
-          width: doc.thermal ? 300 : 620,
-          padding: EdgeInsets.all(doc.thermal ? 14 : 30),
+          width: doc.paper == '58' ? 214 : (doc.thermal ? 300 : 620),
+          padding: EdgeInsets.all(doc.paper == '58' ? 10 : (doc.thermal ? 14 : 30)),
           decoration: BoxDecoration(color: Colors.white, border: Border.all(color: C.line), boxShadow: const [BoxShadow(color: Color(0x14000000), blurRadius: 8, offset: Offset(0, 2))]),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [for (final b in doc.blocks) _b(b)]),
         ),
@@ -112,11 +112,13 @@ class _PaperDialogState extends State<_PaperDialog> {
     ['letterDx', 'Dx on letter'],
   ];
   bool thermal = false;
+  String _fmt = 'a4';
   String _preset = '';
   @override
   void initState() {
     super.initState();
-    thermal = app.fmt == 'thermal';
+    _fmt = app.fmt == '58' ? '58' : (app.fmt == 'thermal' ? '80' : 'a4');
+    thermal = _fmt != 'a4';
   }
 
   Future<void> _savePreset() async {
@@ -154,6 +156,7 @@ class _PaperDialogState extends State<_PaperDialog> {
   @override
   Widget build(BuildContext context) {
     final d = widget.make(thermal);
+    d.paper = _fmt;
     return Dialog(
       backgroundColor: const Color(0xFFF4F4F3),
       insetPadding: const EdgeInsets.all(12),
@@ -165,9 +168,10 @@ class _PaperDialogState extends State<_PaperDialog> {
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
             child: Row(children: [
               Expanded(child: Text(d.title, style: ts(size: 16, w: w65))),
-              Seg(items: const [['a4', 'A4'], ['thermal', '80mm receipt']], value: thermal ? 'thermal' : 'a4', onChanged: (v) => setState(() {
-                    thermal = v == 'thermal';
-                    app.fmt = v;
+              Seg(items: const [['a4', 'A4'], ['80', '80mm'], ['58', '58mm']], value: _fmt, onChanged: (v) => setState(() {
+                    _fmt = v;
+                    thermal = v != 'a4';
+                    app.fmt = v == 'a4' ? 'a4' : (v == '58' ? '58' : 'thermal');
                   })),
             ]),
           ),

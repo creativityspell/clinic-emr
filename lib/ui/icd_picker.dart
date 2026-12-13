@@ -4,15 +4,18 @@ import 'package:flutter/material.dart';
 import '../data/icd10.dart';
 import 'widgets.dart';
 
-Future<IcdCode?> showIcdPicker(BuildContext context) {
+Future<IcdCode?> showIcdPicker(BuildContext context, {void Function(IcdCode)? onPick}) {
   return showDialog<IcdCode>(
     context: context,
-    builder: (_) => const _IcdPickerDialog(),
+    builder: (_) => _IcdPickerDialog(onPick: onPick),
   );
 }
 
 class _IcdPickerDialog extends StatefulWidget {
-  const _IcdPickerDialog();
+  /// When set, the picker stays open and calls this for every selection
+  /// (multi-add mode). Otherwise it closes and returns the picked code.
+  final void Function(IcdCode)? onPick;
+  const _IcdPickerDialog({this.onPick});
   @override
   State<_IcdPickerDialog> createState() => _IcdPickerDialogState();
 }
@@ -20,6 +23,7 @@ class _IcdPickerDialog extends StatefulWidget {
 class _IcdPickerDialogState extends State<_IcdPickerDialog> {
   final TextEditingController _q = TextEditingController();
   final List<IcdCode> _path = []; // breadcrumb of nodes drilled into
+  int _added = 0;
 
   @override
   void dispose() {
@@ -27,7 +31,15 @@ class _IcdPickerDialogState extends State<_IcdPickerDialog> {
     super.dispose();
   }
 
-  void _select(IcdCode c) => Navigator.of(context).pop(c);
+  void _select(IcdCode c) {
+    final onPick = widget.onPick;
+    if (onPick != null) {
+      onPick(c);
+      setState(() => _added++);
+      return; // stay open for the next diagnosis
+    }
+    Navigator.of(context).pop(c);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -85,9 +97,19 @@ class _IcdPickerDialogState extends State<_IcdPickerDialog> {
           Padding(
             padding: const EdgeInsets.all(12),
             child: Row(children: [
-              Expanded(child: Text('You can also type a free-text diagnosis instead of picking a code.', style: ts(size: 12, color: C.faint))),
+              Expanded(
+                child: Text(
+                  widget.onPick != null
+                      ? (_added > 0 ? '$_added added — keep picking, or press Done.' : 'Pick as many diagnoses as you need.')
+                      : 'You can also type a free-text diagnosis instead of picking a code.',
+                  style: ts(size: 12, color: C.faint),
+                ),
+              ),
               const HGap(8),
-              Btn('Use free text only', sm: true, onTap: () => Navigator.of(context).pop()),
+              if (widget.onPick != null)
+                Btn('Done', sm: true, pri: true, onTap: () => Navigator.of(context).pop())
+              else
+                Btn('Use free text only', sm: true, onTap: () => Navigator.of(context).pop()),
             ]),
           ),
         ]),

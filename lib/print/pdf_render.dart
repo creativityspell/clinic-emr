@@ -75,7 +75,8 @@ pw.Widget _block(PB b, bool thermal) {
 Future<Uint8List> renderPdf(PaperDoc d) async {
   final doc = pw.Document(title: d.title);
   if (d.thermal) {
-    final fmt = PdfPageFormat.roll80.copyWith(marginLeft: 8, marginRight: 8, marginTop: 8, marginBottom: 8);
+    final roll = d.paper == '58' ? PdfPageFormat.roll57 : PdfPageFormat.roll80;
+    final fmt = roll.copyWith(marginLeft: 6, marginRight: 6, marginTop: 8, marginBottom: 8);
     doc.addPage(pw.Page(pageFormat: fmt, build: (ctx) => pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [for (final b in d.blocks) _block(b, true)])));
   } else {
     doc.addPage(pw.MultiPage(

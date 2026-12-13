@@ -188,7 +188,39 @@ class _Header extends StatelessWidget {
           if (!narrow && app.isDoc)
             Padding(padding: const EdgeInsets.only(right: 10), child: Pill(preset, bg: C.soft, fg: C.mute, onTap: () => app.goTo('desk', 'svc'))),
           if (!narrow)
-            Builder(builder: (bc) => GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => showInfo(bc, 'sync'), child: Padding(padding: const EdgeInsets.only(right: 12), child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.check_circle_outline, size: 14, color: C.acc), const HGap(4), Text('Saved on this device', style: ts(size: 12, color: C.mute))])))),
+            Builder(builder: (bc) {
+              final s = app.saveState;
+              final icon = switch (s) {
+                0 => Icons.cloud_off,
+                1 => Icons.check_circle_outline,
+                2 => Icons.cloud_outlined,
+                _ => Icons.cloud_done,
+              };
+              final color = switch (s) {
+                0 => C.amb,
+                1 => C.acc,
+                2 => C.blue,
+                _ => C.acc,
+              };
+              final label = switch (s) {
+                0 => 'Not saved',
+                1 => 'Saved on this device',
+                2 => 'Saved online',
+                _ => 'Saved on device and online',
+              };
+              return GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => showInfo(bc, 'sync'),
+                child: Padding(
+                  padding: const EdgeInsets.only(right: 12),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(icon, size: 14, color: color),
+                    const HGap(4),
+                    Text(label, style: ts(size: 12, color: C.mute)),
+                  ]),
+                ),
+              );
+            }),
           Builder(
             builder: (bc) => GestureDetector(
               behavior: HitTestBehavior.opaque,

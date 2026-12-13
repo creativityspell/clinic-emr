@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'data/app_state.dart';
 import 'data/auth.dart';
@@ -90,21 +91,39 @@ class _EmrAppState extends State<EmrApp> with WidgetsBindingObserver {
           debugShowCheckedModeBanner: false,
           theme: buildTheme(dark: app.dark),
           scaffoldMessengerKey: messengerKey,
-          home: ListenableBuilder(
-            listenable: auth,
-            builder: (context, _) {
-              if (!auth.ready) {
-                return const Scaffold(body: Center(child: CircularProgressIndicator()));
-              }
-              if (auth.locked) return const LockScreen();
-              // Reset the 30-minute idle countdown on any tap/click inside the app.
-              return Listener(
-                behavior: HitTestBehavior.translucent,
-                onPointerDown: (_) => auth.resetIdle(),
-                child: const Shell(),
-            );
-          },
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(app.zoom)),
+            child: child ?? const SizedBox(),
+          ),
+          home: CallbackShortcuts(
+            bindings: {
+              const SingleActivator(LogicalKeyboardKey.equal, control: true): () => app.setZoom(app.zoom + 0.1),
+              const SingleActivator(LogicalKeyboardKey.add, control: true): () => app.setZoom(app.zoom + 0.1),
+              const SingleActivator(LogicalKeyboardKey.numpadAdd, control: true): () => app.setZoom(app.zoom + 0.1),
+              const SingleActivator(LogicalKeyboardKey.minus, control: true): () => app.setZoom(app.zoom - 0.1),
+              const SingleActivator(LogicalKeyboardKey.numpadSubtract, control: true): () => app.setZoom(app.zoom - 0.1),
+              const SingleActivator(LogicalKeyboardKey.digit0, control: true): () => app.setZoom(1.0),
+              const SingleActivator(LogicalKeyboardKey.numpad0, control: true): () => app.setZoom(1.0),
+            },
+            child: Focus(
+              autofocus: true,
+              child: ListenableBuilder(
+                listenable: auth,
+                builder: (context, _) {
+                  if (!auth.ready) {
+                    return const Scaffold(body: Center(child: CircularProgressIndicator()));
+                  }
+                  if (auth.locked) return const LockScreen();
+                  // Reset the 30-minute idle countdown on any tap/click inside the app.
+                  return Listener(
+                    behavior: HitTestBehavior.translucent,
+                    onPointerDown: (_) => auth.resetIdle(),
+                    child: const Shell(),
+                  );
+                },
+              ),
+            ),
+          ),
         ),
-      ),
-    );
+      );
 }
