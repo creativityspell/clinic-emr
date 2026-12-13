@@ -1,0 +1,106 @@
+name: Build apps
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+env:
+  FLUTTER_VERSION: 3.27.4
+
+jobs:
+  android:
+    name: Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Create platform folders
+        run: |
+          flutter create . --platforms=android --project-name gp_clinic_emr --org pk.clinic
+          rm -rf test
+          sed -i 's/android:label="[^"]*"/android:label="Clinic EMR"/' android/app/src/main/AndroidManifest.xml
+      - run: flutter pub get
+      - name: Analyze (information only)
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings || true
+      - run: flutter build apk --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: clinic-emr-android-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+
+  windows:
+    name: Windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Create platform folders
+        shell: bash
+        run: |
+          flutter create . --platforms=windows --project-name gp_clinic_emr --org pk.clinic
+          rm -rf test
+      - run: flutter pub get
+      - run: flutter build windows --release
+      - name: Zip
+        shell: pwsh
+        run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath clinic-emr-windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: clinic-emr-windows
+          path: clinic-emr-windows.zip
+
+  web:
+    name: Web
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Create platform folders
+        run: |
+          flutter create . --platforms=web --project-name gp_clinic_emr --org pk.clinic
+          rm -rf test
+          sed -i 's#<title>[^<]*</title>#<title>Clinic EMR</title>#' web/index.html
+      - run: flutter pub get
+      - run: flutter build web --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: clinic-emr-web
+          path: build/web
+
+  ios:
+    name: iOS (unsigned, for iPad)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Create platform folders
+        run: |
+          flutter create . --platforms=ios --project-name gp_clinic_emr --org pk.clinic
+          rm -rf test
+      - run: flutter pub get
+      - run: flutter build ios --release --no-codesign
+      - uses: actions/upload-artifact@v4
+        with:
+          name: clinic-emr-ios-unsigned
+          path: build/ios/iphoneos/Runner.app
