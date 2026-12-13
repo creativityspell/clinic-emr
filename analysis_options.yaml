@@ -1,0 +1,12 @@
+analyzer:
+  errors:
+    unused_import: ignore
+    unused_local_variable: ignore
+    unnecessary_non_null_assertion: ignore
+    dead_code: ignore
+  exclude:
+    - build/**
+    - windows/**
+    - android/**
+linter:
+  rules: {}

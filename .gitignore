@@ -1,0 +1,30 @@
+# Flutter / Dart
+.dart_tool/
+.packages
+.flutter-plugins
+.flutter-plugins-dependencies
+
+# Build output
+build/
+dist/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# Runtime data created by the app (never commit patient data)
+clinic_data/
+*.db
+*.key
+
+# Platform-generated files
+android/.gradle/
+android/app/build/
+android/local.properties
+windows/flutter/ephemeral/
+windows/runner/runner.exe.manifest.bak
+
+# OS
+.DS_Store
+Thumbs.db

@@ -1,0 +1,780 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import 'dart:io';
+
+import '../../core/util.dart';
+import '../../data/app_state.dart';
+import '../../data/attachments.dart';
+import '../../data/auth.dart';
+import '../../data/constants.dart';
+import '../../data/models.dart';
+import '../../data/reports.dart';
+import '../../io/export.dart';
+import '../../print/paper.dart';
+import '../../print/print_service.dart';
+import '../widgets.dart';
+import 'reports_screen.dart';
+
+Widget deskScreen(BuildContext context) {
+  const tabs = [['ov', 'Overview'], ['rep', 'Reports'], ['day', 'Day close'], ['svc', 'Services'], ['clinic', 'Clinic and tariff'], ['staff', 'Staff and access'], ['sys', 'Data and backup']];
+  Widget b;
+  switch (app.dt) {
+    case 'rep':
+      b = ReportsPanel();
+      break;
+    case 'day':
+      b = DayPanel();
+      break;
+    case 'svc':
+      b = ServicesPanel();
+      break;
+    case 'clinic':
+      b = ClinicPanel();
+      break;
+    case 'staff':
+      b = StaffPanel();
+      break;
+    case 'sys':
+      b = SysPanel();
+      break;
+    default:
+      b = OverviewPanel();
+  }
+  return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    const SectionHead("Doctor's desk", sub: 'Practice overview, reports and settings. Visible to the doctor only.'),
+    Align(alignment: Alignment.centerLeft, child: Seg(items: tabs, value: app.dt, onChanged: (k) {
+      app.dt = k;
+      app.touch();
+    })),
+    const VGap(18),
+    KeyedSubtree(key: ValueKey('desk-${app.dt}'), child: b),
+  ]);
+}
+
+// ------------------------------------------------------------------ overview
+
+class OverviewPanel extends StatelessWidget {
+  const OverviewPanel({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final P = app.patients;
+    final hist = sampleHist();
+    final V = hist.fold<int>(0, (a, b) => a + b);
+    final live = P.fold<double>(0, (a, p) => a + p.bill.pay.fold<double>(0, (x, y) => x + y.a)) + app.adms.fold<double>(0, (a, x) => a + x.adv.fold<double>(0, (s, y) => s + y.a));
+    final cc = <String, int>{};
+    for (final p in P) {
+      for (final c in p.cc) {
+        cc[c] = (cc[c] ?? 0) + 1;
+      }
+    }
+    final cS = [for (final e in const [['Fever', 142], ['Cough', 118], ['Abdominal pain', 74], ['Headache', 66], ['Diarrhoea', 51], ['Sore throat', 47]]) [e[0], (e[1] as int) + (cc[e[0]] ?? 0)]];
+    const dS = [['Viral URTI', 96], ['Gastroenteritis', 58], ['Hypertension follow-up', 44], ['Diabetes follow-up', 37], ['UTI', 22]];
+    const mS = [['Paracetamol', 210], ['Cetirizine', 98], ['ORS', 74], ['Omeprazole', 63], ['Amoxicillin', 41], ['Azithromycin', 36]];
+    final mt = mS.fold<int>(0, (a, b) => a + (b[1] as int));
+    const ab = 41 + 36;
+    const dint = 210 + 98 + 74 + 41;
+    final inc = <List<Object>>[['OPD fees', V * app.fee], ['Dispensary', (V * .62 * 380).round()], ['Procedures', (V * .12 * 350).round()]];
+    final stockVal = app.drugs.where((f) => f.src == 'int').fold<double>(0, (a, f) => a + f.stock * f.price);
+    final low = app.drugs.where((f) => f.src == 'int' && f.run && !f.pend && f.stock < 30).length;
+    final expN = app.batches.where((b) => b.st == 'ok' && app.expSoon(b)).length;
+    final mx = hist.reduce((a, b) => a > b ? a : b);
+    Widget tile(String l, String v, String s) => AppCard(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Hint(l), Text(v, style: ts(size: 24, w: w65, ls: -.4)), Hint(s)]));
+
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Row(children: [Text('Insights', style: ts(size: 17, w: w65)), const HGap(8), const InfoIcon('insights')]),
+      const VGap(2),
+      Text('Doctor only. Live figures come from your records; the 30-day charts use illustrative sample data.', style: ts(color: C.mute)),
+      const VGap(14),
+      TileRow([
+        tile('Patients in queue', '${app.todayQueue.length}', 'live'),
+        tile('Collected so far', pkr(live), 'live, consultation and ward'),
+        tile('Dispensary stock value', pkr(stockVal), '$low low · $expN expiring soon'),
+        tile('Admitted now', '${app.beds.where((b) => b.pid != null).length} of ${app.beds.length}', 'live'),
+      ]),
+      const VGap(16),
+      AppCard(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const H('Visits per day, last 30 days (sample)', info: 'insights'),
+          SizedBox(
+            height: 140,
+            child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              for (final v in hist)
+                Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 1.5), child: Container(height: 130 * v / mx, decoration: BoxDecoration(color: C.acc.withValues(alpha: .85), borderRadius: BorderRadius.circular(3))))),
+            ]),
+          ),
+          const VGap(6),
+          Hint('$V visits, about ${(V / 30).round()} a day.'),
+        ]),
+      ),
+      const VGap(16),
+      Cols.even([
+        AppCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const H('Income by service (sample estimate)', info: 'insights'), BarRows(inc, fmt: (v) => pkr(v))])),
+        AppCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const H('Prescribing (sample)', info: 'insights'), BarRows([for (final m in mS) [m[0], m[1]]]), const VGap(8), Hint('Antibiotics ${(ab / mt * 100).round()}% of lines · dispensary ${(dint / mt * 100).round()}% / external ${100 - (dint / mt * 100).round()}%')])),
+      ], breakpoint: 760),
+      const VGap(16),
+      Cols.even([
+        AppCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const H('Common complaints (sample + live)', info: 'insights'), BarRows([for (final m in cS) [m[0], m[1]]])])),
+        AppCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const H('Common diagnoses (sample)', info: 'insights'), BarRows([for (final m in dS) [m[0], m[1]]])])),
+      ], breakpoint: 760),
+      const VGap(16),
+      ResearchExport(),
+    ]);
+  }
+}
+
+class ResearchExport extends StatefulWidget {
+  const ResearchExport({super.key});
+  @override
+  State<ResearchExport> createState() => _ResearchExportState();
+}
+
+class _ResearchExportState extends State<ResearchExport> with FormCtls<ResearchExport> {
+  @override
+  void dispose() {
+    disposeCtls();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = exportRows(app, app.xid);
+    final keys = rows.isEmpty ? <String>[] : rows.first.keys.toList();
+    return AppCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const H('Research export', info: 'export'),
+        Wrap(spacing: 14, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          SizedBox(width: 280, child: CheckRow(value: app.xid, label: 'Include names and phone numbers', onChanged: (v) {
+            app.xid = v;
+            app.touch();
+          })),
+          if (app.xid) SizedBox(width: 280, child: Field(ctl('xp'), hint: 'Purpose (recorded in the log)')),
+          Btn('Download CSV', pri: true, onTap: () async {
+            if (rows.isEmpty) {
+              app.toast('No records to export');
+              return;
+            }
+            app.addAudit('Research export${app.xid ? ' with identifiers, purpose: ${val('xp').isEmpty ? 'not stated' : val('xp')}' : ' (de-identified)'}');
+            final msg = await saveTextFile('research-export.csv', rowsToCsv(keys, rows), 'text/csv');
+            app.toast(msg);
+            app.touch();
+          }),
+        ]),
+        const VGap(8),
+        const Hint('Default export removes names, phones and CNIC and shows age in bands. Preview of what will be exported:'),
+        const VGap(8),
+        if (rows.isNotEmpty)
+          AppTable(dense: true, minWidth: keys.length * 100.0, cols: [for (final k in keys) TCol(k)], rows: [for (final r in rows.take(4)) TRow([for (final k in keys) Text('${r[k] ?? ''}')])]),
+        if (app.audit.isNotEmpty) ...[
+          const VGap(14),
+          const H('Activity log', info: 'insights'),
+          for (final x in app.audit.take(6)) Hint(x),
+        ],
+      ]),
+    );
+  }
+}
+
+// ------------------------------------------------------------------ day close
+
+class DayPanel extends StatefulWidget {
+  const DayPanel({super.key});
+  @override
+  State<DayPanel> createState() => _DayPanelState();
+}
+
+class _DayPanelState extends State<DayPanel> with FormCtls<DayPanel> {
+  @override
+  void dispose() {
+    disposeCtls();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final m = app.collectionsToday();
+    final tot = m.values.fold<double>(0, (a, b) => a + b);
+    final ex = app.expensesToday;
+    final cash = app.cashExpected;
+    final dc = app.dayClosed;
+    final closedToday = dc != null && dc.d == today();
+    final counted = parseDouble(ctl('cc', closedToday ? fmtNum(dc!.counted) : '').text);
+    final left = AppCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const H('Collections today', info: 'dayclose'),
+        if (m.isEmpty) const Hint('Nothing collected yet.'),
+        for (final e in m.entries) Tot(e.key, pkr(e.value)),
+        Tot('Total', pkr(tot), big: true),
+        const VGap(14),
+        const H('Expenses', info: 'dayclose'),
+        for (final x in ex) Tot(x.t, '- ${pkr(x.a)}'),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          SizedBox(width: 220, child: Field(ctl('et'), hint: 'e.g. Cleaning, electricity')),
+          SizedBox(width: 90, child: Field(ctl('ea'), hint: 'Rs', keyboard: kNumKb, formatters: kNumFmt)),
+          Btn('Add', onTap: () {
+            final a = parseDouble(val('ea')) ?? 0;
+            app.exAdd(val('et'), a);
+            if (a > 0 && val('et').isNotEmpty) clearCtl(['et', 'ea']);
+          }),
+        ]),
+      ]),
+    );
+    final right = AppCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const H('Count the cash', info: 'dayclose'),
+        Tot('Cash expected', pkr(cash)),
+        const Lbl('Cash counted', info: 'dayclose'),
+        Field(ctl('cc'), keyboard: kNumKb, formatters: kNumFmt, onChanged: (_) => setState(() {})),
+        Tot('Difference', counted == null ? '-' : pkr(counted - cash)),
+        const VGap(12),
+        Wrap(spacing: 10, runSpacing: 8, children: [
+          Btn('Close the day', pri: true, onTap: () => app.dayClose(counted ?? 0)),
+          Btn('Print summary', onTap: () => showPaper(context, (th) => dayPaper(th))),
+        ]),
+        if (closedToday) ...[const VGap(8), Hint('Closed at ${dc!.at}. Counted ${pkr(dc.counted)}.')],
+      ]),
+    );
+    return Cols.even([left, right], breakpoint: 760);
+  }
+}
+
+// ------------------------------------------------------------------ services (setup)
+
+class ServicesPanel extends StatelessWidget {
+  const ServicesPanel({super.key});
+
+  Widget _stage(String k, String label, bool on) {
+    final it = kReady[k]!;
+    final n = [for (var i = 0; i < it.length; i++) if (app.ready['$k$i'] == true) 1].length;
+    return AppCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, children: [H(label, info: 'ready'), St(on ? 'Active' : 'Not active', kind: on ? 'Billed' : '')]),
+        ProgressBar(n / it.length),
+        Hint('$n of ${it.length} ticked'),
+        const VGap(6),
+        for (var i = 0; i < it.length; i++)
+          CheckRow(value: app.ready['$k$i'] == true, label: it[i], onChanged: (v) {
+            app.ready['$k$i'] = v;
+            app.touch();
+          }),
+      ]),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final preset = app.modSurg ? 2 : app.modMat ? 1 : 0;
+    final kept = app.patients.fold<int>(0, (a, p) => a + p.mat.recordCount);
+    final services = AppCard(
+      margin: const EdgeInsets.only(bottom: 16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const H('Services', info: 'setup'),
+        Seg(items: const [['0', 'OPD only'], ['1', 'OPD + Maternity'], ['2', 'OPD + Maternity + Surgery']], value: '$preset', onChanged: (v) => app.setPreset(int.parse(v))),
+        const VGap(14),
+        CheckRow(value: true, label: 'OPD, dispensary and billing (always on)'),
+        CheckRow(value: app.modMat, label: 'Maternity: ward, labour room, ultrasound, LHV workspace, antenatal, delivery, postnatal, family planning', onChanged: (v) => app.setMod('mat', v)),
+        CheckRow(value: app.modSurg, label: 'Surgery: operation list, anaesthesia, consent, caesarean (needs Maternity)', onChanged: (v) => app.setMod('surg', v)),
+        noteText('${kept > 0 ? '$kept maternity record(s) are saved and stay safe even if you switch Maternity off.' : 'Records created under each service stay saved when you switch it off.'} With Maternity on, info icons show extra maternity guidance.'),
+      ]),
+    );
+    final stages = Cols.even([_stage('opd', 'Stage 1: OPD', true), _stage('mat', 'Stage 2: Maternity', app.modMat), _stage('surg', 'Stage 3: Surgery', app.modSurg)], breakpoint: 900);
+
+    final creds = AppCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const H('Credentials and expiry', info: 'creds'),
+        for (var i = 0; i < app.creds.length; i++) _credRow(i),
+      ]),
+    );
+    final lhv = AppCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const H('LHV prescribing', info: 'lhvmode'),
+        Seg(items: const [['protocol', 'Protocol list only'], ['draft', 'Draft for co-sign'], ['none', 'Off']], value: app.lhvMode, onChanged: (v) {
+          app.lhvMode = v;
+          app.touch();
+        }),
+        const VGap(10),
+        const Hint('The doctor co-signs LHV entries in every mode. Protocol list: iron and folic acid, calcium, tetanus toxoid, oxytocin (after birth), contraceptives. Confirm with PNMC what LHVs may prescribe.'),
+      ]),
+    );
+
+    Widget pdefRow(String k, String l) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, runSpacing: 6, children: [
+            Text(l),
+            Seg(items: const [['thermal', 'Thermal 80 mm'], ['a4', 'A4 / PDF']], value: app.pdef[k] ?? 'thermal', onChanged: (v) {
+              app.pdef[k] = v;
+              if (k == 'rx') app.fmt = v;
+              app.touch();
+            }),
+          ]),
+        );
+    final prints = AppCard(
+      margin: const EdgeInsets.only(top: 16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const H('Print defaults', info: 'pfmt'),
+        pdefRow('rx', 'Prescription'),
+        pdefRow('bill', 'Receipts and bills'),
+        pdefRow('ward', 'Ward bill and discharge summary'),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, runSpacing: 6, children: [
+            Row(mainAxisSize: MainAxisSize.min, children: [const Text('After closing a bill, print '), const InfoIcon('printchoice')]),
+            Seg(items: const [['rx', 'Prescription'], ['bill', 'Bill'], ['both', 'Both']], value: app.pdef['after'] ?? 'both', onChanged: (v) {
+              app.pdef['after'] = v;
+              app.touch();
+            }),
+          ]),
+        ),
+      ]),
+    );
+    final appearance = AppCard(
+      margin: const EdgeInsets.only(top: 16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const H('Appearance'),
+        CheckRow(value: app.dark, label: 'Dark mode', onChanged: (v) {
+          app.dark = v;
+          app.touch();
+        }),
+        const Hint('Changes apply across the whole app.'),
+      ]),
+    );
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      services,
+      stages,
+      const VGap(16),
+      Cols.even([creds, lhv], breakpoint: 760),
+      prints,
+      appearance,
+    ]);
+  }
+
+  Widget _credRow(int i) {
+    final c = app.creds[i];
+    final d = c.exp.isEmpty ? null : dayDiff(today(), c.exp);
+    Widget st;
+    if (d == null) {
+      st = const St('Not recorded');
+    } else if (d < 0) {
+      st = const St('Expired', kind: 'Waiting');
+    } else if (d <= 60) {
+      st = St('In $d days', kind: 'Waiting');
+    } else {
+      st = const St('Valid', kind: 'Billed');
+    }
+    return LineItem(
+      first: i == 0,
+      child: Wrap(spacing: 10, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        SizedBox(width: 170, child: Text(c.k)),
+        SizedBox(width: 150, child: DateField(dense: true, value: c.exp, onChanged: (v) {
+          c.exp = v;
+          app.touch();
+        })),
+        st,
+      ]),
+    );
+  }
+}
+
+// ------------------------------------------------------------------ clinic and tariff
+
+class ClinicPanel extends StatelessWidget {
+  const ClinicPanel({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final c = app.clinic;
+    Widget f(String l, String v, void Function(String) set, {String hint = ''}) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Lbl(l, info: 'clinicprof'),
+          BField(key: ValueKey('cl-$l'), value: v, hint: hint, onChanged: (x) {
+            set(x);
+            app.touch();
+          }),
+        ]);
+    Widget n(String l, double v, void Function(double) set) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Lbl(l, info: 'clinicprof'),
+          BNum(key: ValueKey('tf-$l'), value: v, onChanged: (x) {
+            set(x ?? 0);
+            app.touch();
+          }),
+        ]);
+    final details = AppCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const H('Clinic details', info: 'clinicprof'),
+        Cols.even([f('Clinic name', c.name, (v) => c.name = v), f('Doctor', c.doctor, (v) => c.doctor = v)], gap: 14, breakpoint: 0),
+        Cols.even([f('Qualifications', c.quals, (v) => c.quals = v), f('PMDC no.', c.pmdc, (v) => c.pmdc = v)], gap: 14, breakpoint: 0),
+        Cols.even([f('PHC licence no.', c.phc, (v) => c.phc = v), f('NTN (FBR)', c.ntn, (v) => c.ntn = v)], gap: 14, breakpoint: 0),
+        Cols.even([f('Address', c.addr, (v) => c.addr = v), f('Phone', c.phone, (v) => c.phone = v)], gap: 14, breakpoint: 0),
+        const VGap(8),
+        const Hint('These appear on every prescription, receipt, letter and discharge summary.'),
+      ]),
+    );
+    final tariff = AppCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const H('Tariff', info: 'clinicprof'),
+        Cols.even([n('Consultation fee', app.fee, (v) => app.fee = v), n('Bed per day', app.bedRate, (v) => app.bedRate = v)], gap: 14, breakpoint: 0),
+        Cols.even([n('Nursing per day', app.nurseRate, (v) => app.nurseRate = v), const SizedBox()], gap: 14, breakpoint: 0),
+        const Hint('A new consultation fee applies to new patients.'),
+        const VGap(12),
+        for (var i = 0; i < app.procs.length; i++)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Row(children: [
+              Expanded(child: Text(app.procs[i].name)),
+              SizedBox(width: 110, child: BNum(key: ValueKey('pp-$i'), value: app.procs[i].price, dense: true, onChanged: (x) {
+                app.procs[i].price = x ?? 0;
+                app.touch();
+              })),
+            ]),
+          ),
+      ]),
+    );
+    final payQr = AppCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const H('Payment QR / screenshot', info: 'pay'),
+        const VGap(4),
+        if (c.payQr.isEmpty)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Btn('Attach payment QR image', sm: true, onTap: () async {
+              final f = await AttachmentStore.i.pick();
+              if (f == null) return;
+              final rel = await AttachmentStore.i.import(f, 0);
+              c.payQr = rel;
+              app.touch();
+            }),
+          )
+        else
+          Row(children: [
+            FutureBuilder<String>(
+              future: AttachmentStore.i.absPath(c.payQr),
+              builder: (ctx, s) => s.hasData ? ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.file(File(s.data!), width: 110, height: 110, fit: BoxFit.contain)) : const SizedBox(width: 110, height: 110),
+            ),
+            const HGap(12),
+            Wrap(spacing: 8, children: [
+              Btn('Change', sm: true, onTap: () async {
+                final f = await AttachmentStore.i.pick();
+                if (f == null) return;
+                final rel = await AttachmentStore.i.import(f, 0);
+                c.payQr = rel;
+                app.touch();
+              }),
+              Btn('Remove', sm: true, onTap: () {
+                c.payQr = '';
+                app.touch();
+              }),
+            ]),
+          ]),
+        const VGap(6),
+        const Hint('Attach a screenshot of your JazzCash / Easypaisa QR or payment link. Leave it empty until you have one.'),
+      ]),
+    );
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Cols.even([details, tariff], breakpoint: 760),
+      const VGap(16),
+      payQr,
+    ]);
+  }
+}
+
+// ------------------------------------------------------------------ staff
+
+class StaffPanel extends StatefulWidget {
+  const StaffPanel({super.key});
+  @override
+  State<StaffPanel> createState() => _StaffPanelState();
+}
+
+class _StaffPanelState extends State<StaffPanel> {
+  @override
+  Widget build(BuildContext context) {
+    const roles = ['doctor', 'reception', 'nurse', 'lhv'];
+    const areas = ['queue', 'appts', 'reg', 'visit', 'maternity', 'ward', 'surgery', 'dispensary', 'desk'];
+    final accs = auth.accounts;
+    final people = AppCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const H('People', info: 'staff'),
+        for (var i = 0; i < accs.length; i++)
+          LineItem(
+            first: i == 0,
+            child: Row(children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Wrap(spacing: 6, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                    Text(accs[i].name, style: ts(w: w6)),
+                    if (auth.current?.id == accs[i].id) Pill('You'),
+                    if (accs[i].admin) Pill('Admin', bg: C.accl, fg: C.acc),
+                  ]),
+                  Text('@${accs[i].username} · ${kAuthRoleLabel[accs[i].role] ?? accs[i].role}', style: ts(size: 12, color: C.faint)),
+                ]),
+              ),
+              SizedBox(
+                width: 104,
+                child: CheckRow(
+                  value: accs[i].active,
+                  label: 'Active',
+                  onChanged: auth.current?.id == accs[i].id ? null : (v) => auth.setActive(accs[i].id, v),
+                ),
+              ),
+              Btn('Edit', sm: true, onTap: () => _UserDialog(account: accs[i]).show(context)),
+            ]),
+          ),
+        const VGap(12),
+        Btn('Add user', pri: true, onTap: () => _UserDialog().show(context)),
+        const VGap(8),
+        const Hint('Each person signs in with their own username and password, then unlocks with a 4-digit PIN. The doctor controls roles and can disable accounts.'),
+      ]),
+    );
+    final access = AppCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const H('What each role can open', info: 'staff'),
+        AppTable(
+          dense: true,
+          minWidth: 420,
+          cols: [const TCol('', flex: 1.6), for (final r in roles) TCol(kRoleName[r]!.split(' ').first, flex: 1)],
+          rows: [for (final a in areas) TRow([Text(kScreenName[a]!), for (final r in roles) kRoleScreens[r]!.contains(a) ? const Text('✓') : const Hint('-')])],
+        ),
+        const VGap(8),
+        const Hint('Prescribing: doctor, and LHV within the protocol list with co-sign. Approving medicines and reports: doctor only.'),
+      ]),
+    );
+    return Cols([ColW(people), ColW(access, flex: 1.3)], breakpoint: 860);
+  }
+}
+
+/// Add a new user or edit an existing one. [account] == null means "add new".
+class _UserDialog extends StatefulWidget {
+  final Account? account;
+  const _UserDialog({this.account});
+
+  Future<void> show(BuildContext context) => showDialog<void>(context: context, builder: (_) => this);
+
+  @override
+  State<_UserDialog> createState() => _UserDialogState();
+}
+
+class _UserDialogState extends State<_UserDialog> {
+  late final TextEditingController _name = TextEditingController(text: widget.account?.name ?? '');
+  late final TextEditingController _username = TextEditingController(text: widget.account?.username ?? '');
+  final _password = TextEditingController();
+  final _pin = TextEditingController();
+  late String _role = widget.account?.role ?? 'reception';
+  late bool _admin = widget.account?.admin ?? false;
+  late bool _active = widget.account?.active ?? true;
+  String? _err;
+
+  bool get _isEdit => widget.account != null;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _username.dispose();
+    _password.dispose();
+    _pin.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final a = widget.account;
+    if (a == null) {
+      final e = await auth.addUser(name: _name.text, username: _username.text, password: _password.text, pin: _pin.text, role: _role);
+      if (e != null) {
+        setState(() => _err = e);
+        return;
+      }
+    } else {
+      final pw = _password.text;
+      final pin = _pin.text;
+      if (pw.isNotEmpty && pw.length < 6) {
+        setState(() => _err = 'Password must be at least 6 characters. Leave it blank to keep the current one.');
+        return;
+      }
+      if (pin.isNotEmpty && !RegExp(r'^\d{4}$').hasMatch(pin)) {
+        setState(() => _err = 'PIN must be exactly 4 digits. Leave it blank to keep the current one.');
+        return;
+      }
+      await auth.rename(a.id, _name.text);
+      await auth.setRole(a.id, _role);
+      await auth.setAdmin(a.id, _admin);
+      await auth.setActive(a.id, _active);
+      if (pw.isNotEmpty) await auth.resetPassword(a.id, pw);
+      if (pin.isNotEmpty) await auth.resetPin(a.id, pin);
+    }
+    if (!mounted) return;
+    Navigator.of(context).pop();
+    app.toast(_isEdit ? 'Saved' : 'User added');
+  }
+
+  Future<void> _delete() async {
+    final a = widget.account;
+    if (a == null) return;
+    final ok = await confirmBox(context, 'Delete this account?', '${a.name} will no longer be able to sign in.', yes: 'Delete');
+    if (!ok) return;
+    await auth.deleteUser(a.id);
+    if (!mounted) return;
+    Navigator.of(context).pop();
+    app.toast('Account removed');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(_isEdit ? 'Edit user' : 'Add user', style: ts(size: 16, w: w65)),
+              const VGap(14),
+              Lbl('Full name', top: 0),
+              Field(_name, hint: 'e.g. Ali Khan'),
+              if (!_isEdit) ...[
+                Lbl('Username'),
+                Field(_username, hint: 'lowercase, e.g. reception'),
+              ],
+              Lbl('Role'),
+              Drop(value: _role, items: kAuthRoles, labels: kAuthRoles.map((r) => kAuthRoleLabel[r]!).toList(), onChanged: (v) => setState(() => _role = v)),
+              if (_isEdit) ...[
+                const VGap(8),
+                CheckRow(value: _admin, label: 'Administrator (can manage users)', onChanged: (v) => setState(() => _admin = v)),
+                CheckRow(value: _active, label: 'Active (can sign in)', onChanged: auth.current?.id == widget.account?.id ? null : (v) => setState(() => _active = v)),
+              ],
+              Lbl(_isEdit ? 'New password (leave blank to keep)' : 'Password'),
+              Field(_password, hint: 'At least 6 characters'),
+              Lbl(_isEdit ? 'New PIN (leave blank to keep)' : '4-digit PIN (optional)'),
+              Field(_pin, hint: '1234', keyboard: TextInputType.number, formatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(4)]),
+              if (_err != null) ...[
+                const VGap(10),
+                Container(padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: C.redl, borderRadius: BorderRadius.circular(8)), child: Text(_err!, style: ts(size: 12.5, color: C.red))),
+              ],
+              const VGap(16),
+              Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                if (_isEdit && auth.current?.id != widget.account?.id) Btn('Delete', sm: true, onTap: _delete),
+                const HGap(8),
+                Btn('Cancel', sm: true, onTap: () => Navigator.of(context).pop()),
+                const HGap(8),
+                Btn(_isEdit ? 'Save' : 'Add user', pri: true, sm: true, onTap: _save),
+              ]),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ------------------------------------------------------------------ data and backup
+
+class SysPanel extends StatefulWidget {
+  const SysPanel({super.key});
+  @override
+  State<SysPanel> createState() => _SysPanelState();
+}
+
+class _SysPanelState extends State<SysPanel> with FormCtls<SysPanel> {
+  List<Map<String, String>> backups = [];
+  bool showRestore = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final l = await app.listBackups();
+    if (mounted) setState(() => backups = l);
+  }
+
+  @override
+  void dispose() {
+    disposeCtls();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const patches = [['v1', 'OPD core: patients, visits, prescriptions, billing'], ['v2', 'Maternity and LHV pack'], ['v3', 'Ward chart, drug directory, batch checks'], ['v4', 'Reports, appointments, labs, letters, day close']];
+    final left = AppCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const H('Data and backup', info: 'backup'),
+        Tot('Storage', 'On this device'),
+        Tot('Cloud sync', 'Not connected'),
+        Tot('Last backup', app.lastBk.isEmpty ? 'Not yet' : app.lastBk),
+        const VGap(10),
+        Wrap(spacing: 10, runSpacing: 8, children: [
+          Btn('Back up now', pri: true, onTap: () async {
+            await app.backupNow();
+            _load();
+          }),
+          Btn('Export all data', onTap: () async {
+            app.addAudit('Exported all data');
+            final msg = await saveTextFile('clinic-data.json', app.exportAllJson(), 'application/json');
+            app.toast(msg);
+            app.touch();
+          }),
+          Btn('Export FHIR (structured)', onTap: () async {
+            app.addAudit('Exported FHIR data');
+            final msg = await saveTextFile('clinic-fhir.json', app.exportFhir(), 'application/json');
+            app.toast(msg);
+            app.touch();
+          }),
+          Btn(showRestore ? 'Hide restore' : 'Restore from a backup', onTap: () => setState(() => showRestore = !showRestore)),
+        ]),
+        const VGap(8),
+        const Hint('Everything is saved on this device automatically. Cloud sync is not connected yet, so use Export all data now and then to keep a copy somewhere else (email it to yourself or save it to a drive).'),
+        if (showRestore) ...[
+          const Lbl('Paste the exported backup text here', top: 16),
+          Field(ctl('rs'), lines: 4, hint: '{ "patients": [ ... ] }'),
+          const VGap(10),
+          Btn('Restore', onTap: () async {
+            final ok = await confirmBox(context, 'Replace all data?', 'This replaces everything on this device with the pasted backup. Back up first if you are unsure.', yes: 'Restore');
+            if (!ok) return;
+            final err = await app.restoreFromText(val('rs'));
+            app.toast(err ?? 'Backup restored');
+          }),
+        ],
+        if (backups.isNotEmpty) ...[
+          const VGap(14),
+          const H('Backups kept on this device', info: 'backup'),
+          for (final b in backups)
+            LineItem(
+              child: Row(children: [
+                Expanded(child: Text(b['at'] ?? '')),
+                Btn('Restore', sm: true, onTap: () async {
+                  final ok = await confirmBox(context, 'Restore this backup?', 'This replaces the current data with the backup from ${b['at']}.', yes: 'Restore');
+                  if (!ok) return;
+                  final err = await app.restoreFromText(b['json'] ?? '');
+                  app.toast(err ?? 'Backup restored');
+                }),
+              ]),
+            ),
+        ],
+        const VGap(18),
+        const H('Database patches', info: 'backup'),
+        for (final x in patches) LineItem(child: Row(children: [Expanded(child: Text.rich(TextSpan(children: [TextSpan(text: x[0], style: ts(w: w65)), TextSpan(text: '  ${x[1]}')]))), const St('Applied', kind: 'Billed')])),
+        const VGap(8),
+        const Hint('Patches only add to the database. A backup is kept before each upgrade.'),
+        const VGap(18),
+        const H('Demo data'),
+        Wrap(spacing: 10, runSpacing: 8, children: [
+          Btn('Load demo clinic', onTap: () async {
+            final ok = await confirmBox(context, 'Load the demo clinic?', 'This replaces the current records with the sample clinic.', yes: 'Load demo');
+            if (ok) app.loadDemo();
+          }),
+          Btn('Start a fresh clinic', onTap: () async {
+            final ok = await confirmBox(context, 'Start fresh?', 'This removes all patients, appointments, admissions, bills and saved reports on this device. Medicines, stock and settings are kept. Export your data first if you may need it.', yes: 'Clear everything');
+            if (ok) app.startFresh();
+          }),
+        ]),
+      ]),
+    );
+    final log = AppCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const H('Activity log', info: 'backup'),
+        if (app.audit.isEmpty) const Hint('Nothing recorded yet. Approve a medicine, run a merge or export a report to see entries.'),
+        for (final x in app.audit.take(14)) LineItem(child: Hint(x)),
+      ]),
+    );
+    return Cols.even([left, log], breakpoint: 760);
+  }
+}

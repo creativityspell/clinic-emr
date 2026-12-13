@@ -1,0 +1,33 @@
+name: gp_clinic_emr
+description: GP Clinic EMR - single-doctor clinic record, prescription, billing, dispensary, maternity, ward and reports. Android, Windows, iPad and web.
+publish_to: "none"
+version: 1.0.0+1
+
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+
+# Versions are pinned to the set that matches Flutter 3.27.4 (see .github/workflows).
+dependencies:
+  flutter:
+    sdk: flutter
+  shared_preferences: 2.3.4
+  path_provider: 2.1.5
+  pdf: 3.11.2
+  printing: 5.13.4
+  share_plus: 10.1.3
+  web: 1.1.0
+  crypto: ^3.0.8
+  cryptography: ^2.9.0
+  flutter_secure_storage: ^10.3.4
+  file_selector: ^1.1.0
+  url_launcher: ^6.3.0
+  qr: ^3.0.2
+  sqlite3: ^2.4.0
+  sqlite3_flutter_libs: ^0.5.20
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
