@@ -301,6 +301,7 @@ class Patient {
   Maternity mat;
   Map<String, double> vitals;
   String vby;
+  String vitalsAt;
   List<String> cc;
   String hpi, exam, inv, advice, follow;
   List<Diagnosis> dxs; // multiple diagnoses (code + text)
@@ -340,6 +341,7 @@ class Patient {
     Maternity? mat,
     Map<String, double>? vitals,
     this.vby = '',
+    this.vitalsAt = '',
     List<String>? cc,
     this.hpi = '',
     this.exam = '',
@@ -404,6 +406,7 @@ class Patient {
         'mat': mat.toJson(),
         'vitals': vitals,
         'vby': vby,
+        'vitalsAt': vitalsAt,
         'cc': cc,
         'hpi': hpi,
         'exam': exam,
@@ -454,6 +457,7 @@ class Patient {
       mat: Maternity.fromJson(jmap(j['mat'])),
       vitals: vit,
       vby: js(j['vby']),
+      vitalsAt: js(j['vitalsAt']),
       cc: jls(j['cc']),
       hpi: js(j['hpi']),
       exam: js(j['exam']),
@@ -524,6 +528,20 @@ class BatchAlert {
   BatchAlert({required this.n, required this.b, required this.r, required this.hit});
   Map<String, dynamic> toJson() => {'n': n, 'b': b, 'r': r, 'hit': hit};
   factory BatchAlert.fromJson(Map<String, dynamic> j) => BatchAlert(n: js(j['n']), b: js(j['b']), r: js(j['r']), hit: ji(j['hit']));
+}
+
+/// A purchase record for the doctor's own cost tracking (never shown to patients).
+class Purchase {
+  String did; // drug id
+  String brand; // snapshot of brand/strength at purchase time
+  String date;
+  String supplier;
+  int qty;
+  double unit; // price paid per unit
+  Purchase({required this.did, required this.brand, required this.date, this.supplier = '', required this.qty, required this.unit});
+  double get total => qty * unit;
+  Map<String, dynamic> toJson() => {'did': did, 'brand': brand, 'date': date, 'supplier': supplier, 'qty': qty, 'unit': unit};
+  factory Purchase.fromJson(Map<String, dynamic> j) => Purchase(did: js(j['did']), brand: js(j['brand']), date: js(j['date']), supplier: js(j['supplier']), qty: ji(j['qty']), unit: jd(j['unit']));
 }
 
 class CentralDrug {

@@ -220,12 +220,13 @@ PaperDoc slipPaper(Patient p, bool thermal) {
   for (final l in p.rx.where((l) => l.src == 'int')) {
     final f = app.drugById(l.id);
     if (f == null) continue;
-    rows.add(['${f.g} (${f.br}) ${f.st}', '${l.pat} x ${l.days} days${l.ins.isNotEmpty ? ' · ${l.ins}' : ''}\n${doseUrdu(l.pat)}${l.spoon.isNotEmpty ? ' · ${spoonUrdu(l.spoon)}' : ''}${l.by == 'LHV' && !l.cos ? ' [LHV entry, awaiting co-sign]' : ''}', '${l.qty}', _n(f.price)]);
+    rows.add(['${f.g} (${f.br}) ${f.st}', '${l.pat} x ${l.days} days${l.ins.isNotEmpty ? ' · ${l.ins}' : ''}\n${doseUrdu(l.pat)}${l.spoon.isNotEmpty ? ' · ${spoonUrdu(l.spoon)}' : ''}${l.by == 'LHV' && !l.cos ? ' [LHV entry, awaiting co-sign]' : ''}', '${l.qty}', '']);
   }
   for (final i in bl.items.where((i) => i.k != 'rx')) {
     rows.add([i.t, '', '${i.q}', _n(i.r)]);
   }
   final b = <PB>[...clinicHead('', ''), const PHr(), ..._patientTop(p, receiptNo: bl.no), const PHr()];
+  if (p.rx.any((l) => l.src == 'int')) b.add(_t('Dispensary medicines are included in the consultation fee.', i: true));
   final ext = <PB>[];
   if (E.isNotEmpty) {
     ext.addAll([const PHr(), const PSec('Buy from external pharmacy')]);

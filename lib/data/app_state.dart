@@ -97,6 +97,7 @@ class AppState extends ChangeNotifier {
   List<Patient> patients = [];
   List<Drug> drugs = [];
   List<Batch> batches = [];
+  List<Purchase> purchases = []; // doctor-only cost ledger
   List<BatchAlert> alerts = [];
   List<Appt> appts = [];
   List<Admission> adms = [];
@@ -517,7 +518,48 @@ class AppState extends ChangeNotifier {
     } else {
       p.vitals[k] = v;
     }
+    p.vby = who;
+    p.vitalsAt = stampNow();
     touch();
+  }
+
+  /// Most frequently used diagnoses across all visits (for quick re-entry).
+  List<Diagnosis> recentDx(int n) {
+    final counts = <String, Diagnosis>{};
+    final score = <String, int>{};
+    for (final pt in patients) {
+      for (final d in pt.dxs) {
+        final key = d.code.isNotEmpty ? d.code : d.text.trim().toLowerCase();
+        if (key.isEmpty) continue;
+        counts[key] = d;
+        score[key] = (score[key] ?? 0) + 1;
+      }
+    }
+    final keys = score.keys.toList()..sort((a, b) => score[b]!.compareTo(score[a]!));
+    return [for (final k in keys.take(n)) counts[k]!];
+  }
+
+  void toggleDxQuick(Patient p, Diagnosis d) {
+    final ex = p.dxs.indexWhere((x) => (d.code.isNotEmpty && x.code == d.code) || (x.text.toLowerCase() == d.text.toLowerCase()));
+    if (ex >= 0) {
+      p.dxs.removeAt(ex);
+    } else {
+      p.dxs.add(Diagnosis(code: d.code, text: d.text));
+    }
+    touch();
+  }
+
+  /// Copies the free-text investigations onto the Labs/Imaging orders.
+  void sendInvToLabs(Patient p) {
+    final parts = p.inv.split(RegExp(r'[,;\n]')).map((s) => s.trim()).where((s) => s.isNotEmpty);
+    var added = 0;
+    for (final t in parts) {
+      if (p.labs.any((l) => l.t.toLowerCase() == t.toLowerCase())) continue;
+      p.labs.add(LabOrder(t: t, place: 'In-house', date: today()));
+      added++;
+    }
+    touch();
+    toast(added == 0 ? 'Nothing new to send' : '$added investigation(s) sent to Labs/Imaging');
   }
 
   void toggleCc(Patient p, String c) {
@@ -606,12 +648,11 @@ class AppState extends ChangeNotifier {
     return Totals(sub, tot, paid, tot - paid);
   }
 
+  /// Internal-dispensary medicines are covered by the consultation fee, and
+  /// external-pharmacy medicines are not billed here, so the patient bill never
+  /// carries medicine charges. Dispensing still reduces stock in [billClose].
   void syncBill(Patient p) {
     p.bill.items.removeWhere((i) => i.k == 'rx');
-    for (final l in p.rx.where((l) => l.src == 'int')) {
-      final f = drugById(l.id);
-      if (f != null) p.bill.items.add(BillItem('${f.g} ${f.st}', l.qty, f.price, 'rx'));
-    }
   }
 
   void billAddProc(Patient p, String name, double price) {
@@ -680,6 +721,26 @@ class AppState extends ChangeNotifier {
   bool expired(Batch b) => b.exp.isNotEmpty && '${b.exp}-28'.compareTo(today()) < 0;
   bool expSoon(Batch b) => b.exp.isNotEmpty && dayDiff(today(), '${b.exp}-28') <= 90;
   List<Batch> batchesOf(Drug d) => batches.where((b) => b.did == d.id).toList();
+
+  /// Records what the doctor paid for a medicine (cost tracking only — never billed).
+  void addPurchase({required String did, required int qty, required double unit, String supplier = '', String date = ''}) {
+    final f = drugById(did);
+    if (f == null || qty <= 0) return;
+    purchases.insert(0, Purchase(did: did, brand: '${f.g} ${f.st} (${f.br})', date: date.isEmpty ? today() : date, supplier: supplier, qty: qty, unit: unit));
+    touch();
+    toast('Purchase recorded');
+  }
+
+  List<Purchase> purchasesOf(String did) => purchases.where((p) => p.did == did).toList();
+
+  /// Average unit cost the doctor paid for a drug (for cost comparisons).
+  double avgCost(String did) {
+    final l = purchasesOf(did);
+    if (l.isEmpty) return 0;
+    final q = l.fold<int>(0, (a, p) => a + p.qty);
+    if (q == 0) return 0;
+    return l.fold<double>(0, (a, p) => a + p.total) / q;
+  }
 
   void restock(Drug d) {
     d.stock = batchesOf(d).where((b) => b.st == 'ok' && !expired(b)).fold<int>(0, (a, b) => a + b.qty);
@@ -1317,6 +1378,7 @@ class AppState extends ChangeNotifier {
         'patients': patients.map((e) => e.toJson()).toList(),
         'drugs': drugs.map((e) => e.toJson()).toList(),
         'batches': batches.map((e) => e.toJson()).toList(),
+        'purchases': purchases.map((e) => e.toJson()).toList(),
         'alerts': alerts.map((e) => e.toJson()).toList(),
         'appts': appts.map((e) => e.toJson()).toList(),
         'adms': adms.map((e) => e.toJson()).toList(),
@@ -1365,6 +1427,7 @@ class AppState extends ChangeNotifier {
     patients = jlist(j['patients'], Patient.fromJson);
     drugs = jlist(j['drugs'], Drug.fromJson);
     batches = jlist(j['batches'], Batch.fromJson);
+    purchases = jlist(j['purchases'], Purchase.fromJson);
     alerts = jlist(j['alerts'], BatchAlert.fromJson);
     appts = jlist(j['appts'], Appt.fromJson);
     adms = jlist(j['adms'], Admission.fromJson);
@@ -1513,6 +1576,7 @@ class AppState extends ChangeNotifier {
     saved = [];
     drugs = [];
     batches = [];
+    purchases = [];
     dayClosed = null;
     nextMR = 1001;
     nextTok = 1;
@@ -1593,6 +1657,7 @@ class AppState extends ChangeNotifier {
     saved = [];
     drugs = [];
     batches = [];
+    purchases = [];
     nextMR = 1001;
     nextTok = 1;
     tokDate = '';

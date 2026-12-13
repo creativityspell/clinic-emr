@@ -28,7 +28,7 @@ class _DispensaryScreenState extends State<DispensaryScreen> with FormCtls<Dispe
 
   @override
   Widget build(BuildContext context) {
-    const tabs = [['dir', 'Clinic drugs'], ['stock', 'Stock and batches'], ['alerts', 'Alerts'], ['add', 'Add medicine']];
+    const tabs = [['dir', 'Clinic drugs'], ['stock', 'Stock and batches'], ['alerts', 'Alerts'], ['pur', 'Purchases'], ['add', 'Add medicine']];
     final nq = app.batches.where((b) => b.st != 'ok').length;
     Widget body;
     switch (app.dtab) {
@@ -37,6 +37,9 @@ class _DispensaryScreenState extends State<DispensaryScreen> with FormCtls<Dispe
         break;
       case 'alerts':
         body = _alerts();
+        break;
+      case 'pur':
+        body = _purchases();
         break;
       case 'add':
         body = _add();
@@ -336,5 +339,81 @@ class _DispensaryScreenState extends State<DispensaryScreen> with FormCtls<Dispe
       ]),
     );
     return Cols.even([central, custom], breakpoint: 760);
+  }
+
+  // ---- purchases / cost ledger
+  Widget _purchases() {
+    final list = app.purchases.take(80).toList();
+    return AppCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, runSpacing: 8, children: [
+          const H('Purchases and cost', info: 'disp'),
+          Btn('Record a purchase', pri: true, onTap: _addPurchase),
+        ]),
+        const Hint('What you paid for each medicine — for cost tracking and comparing brands. Never shown to patients; internal medicines are covered by the consultation fee.'),
+        const VGap(12),
+        if (list.isEmpty)
+          const Hint('No purchases recorded yet.')
+        else
+          AppTable(
+            minWidth: 620,
+            cols: const [TCol('Date', width: 90), TCol('Medicine', flex: 3), TCol('Qty', width: 50), TCol('Unit', width: 75), TCol('Total', width: 85), TCol('Supplier', flex: 1.5)],
+            rows: [
+              for (final p in list) TRow([Text(p.date), Text(p.brand), Text('${p.qty}'), Text(pkr(p.unit)), Text(pkr(p.total)), Text(p.supplier)]),
+            ],
+          ),
+        const VGap(12),
+        Hint('Total spend recorded: ${pkr(app.purchases.fold<double>(0, (a, p) => a + p.total))} across ${app.purchases.length} purchase(s).'),
+      ]),
+    );
+  }
+
+  Future<void> _addPurchase() async {
+    if (app.drugs.isEmpty) {
+      app.toast('Add a medicine first');
+      return;
+    }
+    var did = app.drugs.first.id;
+    final qtyC = TextEditingController();
+    final unitC = TextEditingController();
+    final supC = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => Dialog(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Record a purchase', style: ts(size: 16, w: w65)),
+                const VGap(12),
+                const Lbl('Medicine'),
+                Drop(value: did, items: [for (final f in app.drugs) f.id], labels: [for (final f in app.drugs) '${f.g} ${f.st} (${f.br})'], onChanged: (v) => setS(() => did = v)),
+                const VGap(8),
+                Field(qtyC, hint: 'Quantity (units)', keyboard: TextInputType.number),
+                const VGap(8),
+                Field(unitC, hint: 'Unit price paid (Rs)', keyboard: TextInputType.number),
+                const VGap(8),
+                Field(supC, hint: 'Supplier (optional)'),
+                const VGap(14),
+                Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                  Btn('Cancel', sm: true, onTap: () => Navigator.of(ctx).pop(false)),
+                  const HGap(8),
+                  Btn('Save', sm: true, pri: true, onTap: () => Navigator.of(ctx).pop(true)),
+                ]),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+    final qty = int.tryParse(qtyC.text.trim());
+    final unit = double.tryParse(unitC.text.trim());
+    final supplier = supC.text.trim();
+    qtyC.dispose();
+    unitC.dispose();
+    supC.dispose();
+    if (ok == true && qty != null && unit != null) app.addPurchase(did: did, qty: qty, unit: unit, supplier: supplier);
   }
 }

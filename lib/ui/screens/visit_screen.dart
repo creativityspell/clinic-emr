@@ -189,14 +189,7 @@ class ConsultPanel extends StatelessWidget {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, runSpacing: 8, children: [
           const H('Vitals', info: 'vitals'),
-          Row(mainAxisSize: MainAxisSize.min, children: [
-            const Hint('Entered by'),
-            const HGap(8),
-            Seg(items: const [['Nurse', 'Nurse'], ['Receptionist', 'Receptionist'], ['Doctor', 'Doctor']], value: p.vby, onChanged: (x) {
-              p.vby = x;
-              app.touch();
-            }),
-          ]),
+          Hint(p.vitalsAt.isEmpty ? 'Not recorded yet' : 'Last recorded ${p.vitalsAt} by ${p.vby.isEmpty ? '—' : p.vby}'),
         ]),
         Wrap(spacing: 12, runSpacing: 0, children: [
           for (final k in kVitals) vit(k[0], k[1], k[2]),
@@ -208,10 +201,14 @@ class ConsultPanel extends StatelessWidget {
 
     final cc = AppCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const H('Complaint and examination', info: 'cc'),
-        Chips([for (final c in kComplaints) TagChip(c, on: p.cc.contains(c), onTap: () {
-          if (!lock) app.toggleCc(p, c);
-        })]),
+        const H('Diagnoses: quick add (recently used)', info: 'cc'),
+        if (app.recentDx(12).isEmpty) const Hint('Your most-used diagnoses appear here after a few visits.'),
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          for (final d in app.recentDx(12))
+            TagChip(d.text.isEmpty ? d.code : d.text, on: p.dxs.any((x) => (d.code.isNotEmpty && x.code == d.code) || x.text.toLowerCase() == d.text.toLowerCase()), onTap: () {
+              if (!lock) app.toggleDxQuick(p, d);
+            }),
+        ]),
         const Lbl('History of present illness', info: 'hpi'),
         BField(key: ValueKey('hpi-${p.id}'), value: p.hpi, lines: 3, enabled: !lock, onChanged: (x) {
           p.hpi = x;
@@ -245,6 +242,11 @@ class ConsultPanel extends StatelessWidget {
           p.inv = x;
           app.quiet();
         }),
+        if (p.inv.trim().isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Align(alignment: Alignment.centerLeft, child: Btn('Send to Labs/Imaging', sm: true, onTap: lock ? null : () => app.sendInvToLabs(p))),
+          ),
         const Lbl('Advice', info: 'advice'),
         BField(key: ValueKey('adv-${p.id}'), value: p.advice, lines: 3, enabled: !lock, onChanged: (x) {
           p.advice = x;
