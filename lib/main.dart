@@ -38,7 +38,7 @@ class _EmrAppState extends State<EmrApp> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  /// Fix the app role to the signed-in account's role (and hide the demo switcher).
+  /// Fix the app role to the signed-in account's role (and swap demo data in/out).
   void _syncRole() {
     final u = auth.current;
     if (u != null) {
@@ -47,8 +47,11 @@ class _EmrAppState extends State<EmrApp> with WidgetsBindingObserver {
         app.role = u.role;
         app.normalise();
       }
+      if (u.demo && !app.demoMode) app.enterDemo();
+      if (!u.demo && app.demoMode) app.exitDemo();
     } else {
       app.roleLocked = false;
+      if (app.demoMode) app.exitDemo();
     }
   }
 

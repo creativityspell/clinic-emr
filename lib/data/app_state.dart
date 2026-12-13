@@ -1402,12 +1402,11 @@ class AppState extends ChangeNotifier {
     final map = await storage.load();
     if (map != null) {
       loadJson(map);
-      _applyBuildDefaults();
-      ready0 = true;
-      await saveNow(); // refresh / migrate to encrypted format
-      return;
+    } else if (kPrivateBuild) {
+      _clearData(); // private installs start empty
+    } else {
+      loadDemo(); // public build starts with sample data
     }
-    loadDemo();
     _applyBuildDefaults();
     ready0 = true;
     await saveNow();
@@ -1495,7 +1494,61 @@ class AppState extends ChangeNotifier {
     });
   }
 
-  Future<void> saveNow() => storage.save(toJson());
+  /// True while the demo account is signed in: sample data lives in memory and
+  /// is never written to disk or the cloud.
+  bool demoMode = false;
+
+  Future<void> saveNow() async {
+    if (demoMode) return; // demo changes are never persisted
+    await storage.save(toJson());
+  }
+
+  /// Enter demo mode: load sample data in memory without touching real data.
+  Future<void> enterDemo() async {
+    if (demoMode) return;
+    demoMode = true;
+    loadDemo();
+    notifyListeners();
+  }
+
+  /// Leave demo mode and reload the saved real data.
+  Future<void> exitDemo() async {
+    if (!demoMode) return;
+    demoMode = false;
+    final map = await storage.load();
+    if (map != null) {
+      loadJson(map);
+    } else {
+      _clearData();
+    }
+    normalise();
+    notifyListeners();
+  }
+
+  void _clearData() {
+    patients = [];
+    appts = [];
+    adms = [];
+    beds = [Bed(1), Bed(2)];
+    ops = [];
+    expenses = [];
+    arch = [];
+    audit = [];
+    saved = [];
+    drugs = [];
+    batches = [];
+    nextMR = 1001;
+    nextTok = 1;
+    tokDate = '';
+    nextPid = 1;
+    nextAppt = 1;
+    nextAdm = 1;
+    rcpt = 1;
+    cur = null;
+    edit = null;
+    wv = null;
+    mg = null;
+  }
 
   String exportAllJson() => const JsonEncoder.withIndent(' ').convert(toJson());
 
@@ -1567,6 +1620,7 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> backupNow() async {
+    if (demoMode) return;
     final l = await listBackups();
     final encJson = await crypto.encryptString(jsonEncode(toJson()));
     l.insert(0, {'at': stampNow(), 'json': encJson});

@@ -13,6 +13,7 @@ class CloudSync {
   }
 
   static Future<String> backup() async {
+    if (app.demoMode) return 'Not available in demo mode';
     final base = _base();
     if (base.isEmpty) return 'No cloud URL set';
     try {

@@ -35,6 +35,7 @@ class Account {
   String role; // doctor | reception | nurse | lhv
   bool admin;
   bool active;
+  bool demo; // demo account: shows sample data, changes are never saved
   String pwHash;
   String pwSalt;
   String pinHash;
@@ -51,6 +52,7 @@ class Account {
     required this.role,
     this.admin = false,
     this.active = true,
+    this.demo = false,
     this.pwHash = '',
     this.pwSalt = '',
     this.pinHash = '',
@@ -83,6 +85,7 @@ class Account {
         'role': role,
         'admin': admin,
         'active': active,
+        'demo': demo,
         'pwHash': pwHash,
         'pwSalt': pwSalt,
         'pinHash': pinHash,
@@ -97,6 +100,7 @@ class Account {
         role: js(j['role'], 'reception'),
         admin: jb(j['admin']),
         active: jb(j['active'], true),
+        demo: jb(j['demo']),
         pwHash: js(j['pwHash']),
         pwSalt: js(j['pwSalt']),
         pinHash: js(j['pinHash']),
@@ -151,14 +155,25 @@ class AuthController extends ChangeNotifier {
       } catch (_) {}
       accounts = [];
     }
-    // On first run there is no account store, so seed the built-in doctor account.
+    // On first run there is no account store, so seed the built-in accounts.
     // Account creation is then only available to the doctor from Doctor's desk.
     if (accounts.isEmpty) {
       await _seedDefaultDoctor();
+    } else if (!accounts.any((a) => a.demo)) {
+      // Existing installs also get the demo account (sample data, never saved).
+      accounts.add(_newDemoAccount());
+      await _persist();
     }
     ready = true;
     locked = true;
     notifyListeners();
+  }
+
+  Account _newDemoAccount() {
+    final acc = Account(id: randomHex(8), name: 'Demo Clinic', username: 'demo', role: 'doctor', admin: false, demo: true);
+    acc.setPassword('Demo@1234', _hasher);
+    acc.setPin('1234', _hasher);
+    return acc;
   }
 
   Future<void> _seedDefaultDoctor() async {
@@ -167,9 +182,10 @@ class AuthController extends ChangeNotifier {
       acc.setPassword(kPrivatePass, _hasher);
       acc.setPin('1234', _hasher);
       accounts.add(acc);
+      accounts.add(_newDemoAccount());
     } else {
       // Public demo admin — safe to share in the repository.
-      final acc = Account(id: randomHex(8), name: 'Clinic Admin', username: 'admin', role: 'doctor', admin: true);
+      final acc = Account(id: randomHex(8), name: 'Clinic Admin', username: 'admin', role: 'doctor', admin: true, demo: true);
       acc.setPassword('Clinic@123', _hasher);
       acc.setPin('1234', _hasher);
       accounts.add(acc);
