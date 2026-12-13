@@ -1,45 +1,85 @@
-# Clinic EMR (Flutter)
+# Clinic EMR
 
-A single-doctor GP clinic record for Punjab, Pakistan: today's queue, appointments, patients and registration, visit notes, prescriptions, billing, dispensary with batch tracking, maternity and LHV workspace, ward chart, surgery list, reports, day close, printing (80 mm receipt and A4/PDF), backup and export.
+A single-doctor private-clinic electronic medical record for **Windows** and **Android**
+(also targets the web). Built with Flutter. Runs fully offline; data is stored encrypted
+on the device, with optional encrypted cloud backup.
 
-One Flutter code base builds for **Android, Windows, iPad (iOS) and the web**.
+## Features
 
-## Getting the apps (no Flutter install needed)
+- **Patients & visits** — registration with consent capture, queue, follow-up list, notes,
+  vitals, investigation orders, procedure-based pricing.
+- **ICD-10 diagnosis coding** — hierarchical picker (chapter → category → subcategory)
+  with flexible depth, free-text fallback and **multiple diagnoses per visit**.
+- **Prescriptions** — curated medicine directory with brand/generic/strength,
+  dosage templates, Urdu dose and teaspoon/tablespoon text on prints.
+- **Clinical safety** — allergy, duplicate-class, drug-interaction and daily-dose warnings.
+- **Printing** — prescription, bill, receipt, discharge summary, medical/fitness
+  certificate, referral letter, day report; A4 or 80 mm thermal. Per-print **component
+  toggles**, **saved presets**, **QR code** on prescriptions, and cross-print mixing.
+- **Messaging** — SMS/WhatsApp composer with component toggles and presets
+  (WhatsApp-first with SMS fallback; automatic sending through a gateway).
+- **Dispensary** — brand-level stock, batches, expiry, low-stock, purchasing.
+- **Compliance** — consent (who/when), audit log, **FHIR-style export**.
+- **Cloud backup** — AES-encrypted snapshot to a free Cloudflare Worker + R2 bucket.
+- **Clinic profile** — PMDC/PHC/NTN, tariff, payment-QR screenshot attachment.
+- **Dark mode**, lock on screen-off, 30-minute idle auto-lock, 4-digit PIN, user management.
 
-1. Create a new private repository on GitHub and upload everything in this folder.
-2. Open the **Actions** tab. The workflow "Build apps" runs on every push (or press **Run workflow**).
-3. When it finishes, open the run and download the files under **Artifacts**:
-   - `clinic-emr-android-apk`: install `app-release.apk` on a tablet or phone (allow installs from unknown sources).
-   - `clinic-emr-windows`: unzip and run `gp_clinic_emr.exe`.
-   - `clinic-emr-web`: upload the folder to any web host (Firebase Hosting, Netlify, GitHub Pages).
-   - `clinic-emr-ios-unsigned`: an unsigned iPad build. Putting it on an iPad needs a Mac with Xcode and an Apple Developer account (or a service such as Codemagic) to sign it.
+## Security & privacy
 
-The workflow pins Flutter **3.27.4** and the package versions in `pubspec.yaml` so builds stay repeatable.
+- Patient data is encrypted at rest (AES-256-GCM). The key uses Windows DPAPI / Android
+  Keystore, with a private-file fallback where the platform keystore is unavailable.
+- Storage backend is SQLite (`clinic_state.db`), auto-migrated from older versions.
+- Cloud backups are encrypted **before** upload; the cloud only ever sees ciphertext.
+- Never commit the `clinic_data/` folder — it contains the encrypted database and key.
 
-## Building yourself
+## Run locally
 
-```
-flutter create . --platforms=android,windows,web,ios --project-name gp_clinic_emr
-rm -rf test
+Requires Flutter (stable):
+
+```bash
 flutter pub get
-flutter run            # or: flutter build apk --release / windows / web / ios
+flutter run -d windows     # or -d android / -d chrome
+flutter test
 ```
 
-## Where the data lives
+Release builds:
 
-Everything is saved on the device itself (browser storage on the web) and works offline.
-**Cloud sync is not connected yet.** Until it is, use *Doctor's desk > Data and backup*:
-- **Back up now** keeps the last three snapshots on the device.
-- **Export all data** saves a JSON file you can keep somewhere else.
-- **Restore** takes that text back.
+```bash
+flutter build windows --release   # build/windows/x64/runner/Release/
+flutter build apk --release       # build/app/outputs/flutter-apk/app-release.apk
+```
 
-Clearing the browser's site data (web) or uninstalling the app erases the on-device data, so export regularly.
+## Default login (public build)
 
-## Known limits of this first version
+User **`admin`**, password **`Clinic@123`**, PIN **`1234`**.
+Change it after first login from **Doctor's desk → Staff and access**.
 
-- It was written without a Flutter compiler available, so the first build may show a few errors to fix. Send the build log and they can be fixed quickly.
-- File attachments in a patient's profile keep a list of file names only (no camera or picker yet).
-- Printed PDFs use a standard Latin font, so Urdu script will not print correctly yet. On-screen text is fine.
-- Staff accounts are a list; sign-in with PINs is not built. The role switcher at the top sets what a person can open.
-- "Remind" for follow-ups shows a prompt only; WhatsApp or SMS sending is not wired.
-- The 30-day charts on the overview and the generated rows in reports are illustrative sample data, labelled as such. *Start a fresh clinic* removes the demo patients.
+## Private build (embedded cloud sync + owner account)
+
+Credentials are injected at build time so they never appear in the repository:
+
+```bash
+flutter build windows --release ^
+  --dart-define=PRIVATE_BUILD=true ^
+  --dart-define=CLOUD_URL=https://your-worker.workers.dev ^
+  --dart-define=CLOUD_SECRET=your-secret ^
+  --dart-define=PRIVATE_USER=drmujahidlatif ^
+  --dart-define=PRIVATE_PASS=your-password
+```
+
+A build without those flags seeds the demo `admin` account and leaves cloud sync empty.
+Any account created on a private build inherits the embedded sync settings, because the
+cloud configuration is app-wide rather than per-account.
+
+## Cloud backup setup
+
+See [`cloud/README.md`](cloud/README.md) — a free Cloudflare Worker + R2 bucket.
+
+## CI
+
+`.github/workflows/build.yml` builds the Android APK and Windows zip on every push and
+uploads them as run artifacts.
+
+## License
+
+MIT — see [LICENSE](LICENSE).

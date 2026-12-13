@@ -797,6 +797,10 @@ class _SysPanelState extends State<SysPanel> with FormCtls<SysPanel> {
             final ok = await confirmBox(context, 'Start fresh?', 'This removes all patients, appointments, admissions, bills and saved reports on this device. Medicines, stock and settings are kept. Export your data first if you may need it.', yes: 'Clear everything');
             if (ok) app.startFresh();
           }),
+          Btn('Wipe everything (incl. stock)', onTap: () async {
+            final ok = await confirmBox(context, 'Wipe ALL data?', 'This removes every patient, appointment, admission, bill, report AND all dispensary stock/batches. The clinic profile, tariff, accounts and settings are kept. This cannot be undone — export a backup first.', yes: 'Wipe everything');
+            if (ok) await app.wipeAll();
+          }),
         ]),
       ]),
     );

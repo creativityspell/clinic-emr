@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/util.dart';
 import 'attachments.dart';
+import 'build_config.dart';
 import 'constants.dart';
 import 'crypto.dart';
 import 'medicines.dart';
@@ -1401,13 +1402,23 @@ class AppState extends ChangeNotifier {
     final map = await storage.load();
     if (map != null) {
       loadJson(map);
+      _applyBuildDefaults();
       ready0 = true;
       await saveNow(); // refresh / migrate to encrypted format
       return;
     }
     loadDemo();
+    _applyBuildDefaults();
     ready0 = true;
     await saveNow();
+  }
+
+  /// Applies the cloud URL/secret embedded at build time (private builds only).
+  void _applyBuildDefaults() {
+    if (kCloudUrl.isNotEmpty && cloudUrl.isEmpty) {
+      cloudUrl = kCloudUrl;
+      cloudSecret = kCloudSecret;
+    }
   }
 
   void loadDemo() {
@@ -1442,6 +1453,39 @@ class AppState extends ChangeNotifier {
     addAudit('Demo records removed');
     touch();
     toast('Demo patients and records removed');
+  }
+
+  /// Wipe everything: patients, records, AND the dispensary catalogue/stock.
+  /// Keeps the clinic profile, tariff, accounts and print/sms settings.
+  Future<void> wipeAll() async {
+    patients = [];
+    appts = [];
+    adms = [];
+    beds = [Bed(1), Bed(2)];
+    ops = [];
+    expenses = [];
+    arch = [];
+    audit = [];
+    saved = [];
+    drugs = [];
+    batches = [];
+    dayClosed = null;
+    nextMR = 1001;
+    nextTok = 1;
+    tokDate = '';
+    nextPid = 1;
+    nextAppt = 1;
+    nextAdm = 1;
+    rcpt = 1;
+    showSample = false;
+    cur = null;
+    edit = null;
+    wv = null;
+    mg = null;
+    addAudit('All clinic data wiped');
+    touch();
+    await saveNow();
+    toast('All clinic data wiped — you can start fresh');
   }
 
   void _scheduleSave() {

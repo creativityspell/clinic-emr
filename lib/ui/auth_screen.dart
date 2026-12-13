@@ -1,5 +1,6 @@
 // Lock screen: 4-digit PIN or username + password.
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../data/auth.dart';
 import 'widgets.dart';
@@ -49,6 +50,7 @@ class LockScreen extends StatefulWidget {
 class _LockScreenState extends State<LockScreen> {
   final _username = TextEditingController();
   final _password = TextEditingController();
+  final _keyFocus = FocusNode();
   String _pin = '';
   String? _err;
   bool _showPassword = false;
@@ -66,10 +68,28 @@ class _LockScreenState extends State<LockScreen> {
   void dispose() {
     _username.dispose();
     _password.dispose();
+    _keyFocus.dispose();
     super.dispose();
   }
 
+  void _onKey(KeyEvent e) {
+    if (e is! KeyDownEvent) return;
+    if (_showPassword || auth.lastAccount == null) return;
+    final k = e.logicalKey;
+    if (k == LogicalKeyboardKey.backspace) {
+      _pinBack();
+      return;
+    }
+    if (k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.numpadEnter) {
+      _submitPin();
+      return;
+    }
+    final ch = e.character;
+    if (ch != null && ch.length == 1 && '0123456789'.contains(ch)) _pinDigit(ch);
+  }
+
   void _pinDigit(String d) {
+    _keyFocus.requestFocus();
     setState(() {
       if (_pin.length < 4) _pin += d;
       _err = null;
@@ -78,6 +98,7 @@ class _LockScreenState extends State<LockScreen> {
   }
 
   void _pinBack() {
+    _keyFocus.requestFocus();
     if (_pin.isNotEmpty) setState(() => _pin = _pin.substring(0, _pin.length - 1));
   }
 
@@ -100,7 +121,11 @@ class _LockScreenState extends State<LockScreen> {
   @override
   Widget build(BuildContext context) {
     final acc = auth.lastAccount;
-    return _authWrap(AppCard(
+    return _authWrap(KeyboardListener(
+      focusNode: _keyFocus,
+      autofocus: true,
+      onKeyEvent: _onKey,
+      child: AppCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         _brand(),
         const VGap(20),
@@ -116,7 +141,7 @@ class _LockScreenState extends State<LockScreen> {
         ]),
         const VGap(10),
         if (!_showPassword && acc != null) ...[
-          Text('Welcome back, ${acc.name.isEmpty ? acc.username : acc.name}', textAlign: TextAlign.center, style: ts(size: 13, color: C.mute)),
+          Text('Welcome back, ${acc.name.isEmpty ? acc.username : acc.displayName}', textAlign: TextAlign.center, style: ts(size: 13, color: C.mute)),
           const VGap(14),
           Row(mainAxisAlignment: MainAxisAlignment.center, children: [
             for (var i = 0; i < 4; i++)
@@ -161,7 +186,7 @@ class _LockScreenState extends State<LockScreen> {
           Container(padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: C.redl, borderRadius: BorderRadius.circular(8)), child: Text(_err!, style: ts(size: 12.5, color: C.red))),
         ],
       ]),
-    ));
+    )));
   }
 }
 

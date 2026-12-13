@@ -147,7 +147,7 @@ class _Header extends StatelessWidget {
       width: narrow ? 150 : 200,
       child: Drop(dense: true, value: app.role, items: kRoleName.keys.toList(), labels: kRoleName.values.toList(), onChanged: app.setRole),
     );
-    final whoLabel = auth.current?.name ?? auth.lastUser ?? 'Staff';
+    final whoLabel = auth.current?.displayName ?? auth.lastUser ?? 'Staff';
     final accountChip = Row(
       mainAxisSize: MainAxisSize.min,
       children: [

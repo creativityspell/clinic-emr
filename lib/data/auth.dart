@@ -6,6 +6,8 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+
+import 'build_config.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/util.dart';
@@ -38,6 +40,9 @@ class Account {
   String pinHash;
   String pinSalt;
   String lastLogin;
+
+  /// Name as shown in the UI — "Dr" becomes "Dr." (e.g. "Dr Mujahid" → "Dr. Mujahid").
+  String get displayName => name.trim().replaceFirst(RegExp(r'^Dr\s+'), 'Dr. ');
 
   Account({
     required this.id,
@@ -157,10 +162,18 @@ class AuthController extends ChangeNotifier {
   }
 
   Future<void> _seedDefaultDoctor() async {
-    final acc = Account(id: randomHex(8), name: 'Dr Mujahid Latif', username: 'drmujahidlatif', role: 'doctor', admin: true);
-    acc.setPassword('Health@123', _hasher);
-    acc.setPin('1234', _hasher);
-    accounts.add(acc);
+    if (kPrivateBuild) {
+      final acc = Account(id: randomHex(8), name: kPrivateName, username: kPrivateUser, role: 'doctor', admin: true);
+      acc.setPassword(kPrivatePass, _hasher);
+      acc.setPin('1234', _hasher);
+      accounts.add(acc);
+    } else {
+      // Public demo admin — safe to share in the repository.
+      final acc = Account(id: randomHex(8), name: 'Clinic Admin', username: 'admin', role: 'doctor', admin: true);
+      acc.setPassword('Clinic@123', _hasher);
+      acc.setPin('1234', _hasher);
+      accounts.add(acc);
+    }
     await _persist();
   }
 
