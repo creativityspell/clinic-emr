@@ -94,31 +94,40 @@ class OverviewPanel extends StatelessWidget {
         tile('Admitted now', '${app.beds.where((b) => b.pid != null).length} of ${app.beds.length}', 'live'),
       ]),
       const VGap(16),
-      AppCard(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const H('Visits per day, last 30 days (sample)', info: 'insights'),
-          SizedBox(
-            height: 140,
-            child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              for (final v in hist)
-                Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 1.5), child: Container(height: 130 * v / mx, decoration: BoxDecoration(color: C.acc.withValues(alpha: .85), borderRadius: BorderRadius.circular(3))))),
-            ]),
+      if (!app.showSample)
+        AppCard(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Hint('Sample charts are hidden because this is a fresh clinic. The live figures above are your own records.'),
           ),
-          const VGap(6),
-          Hint('$V visits, about ${(V / 30).round()} a day.'),
-        ]),
-      ),
-      const VGap(16),
-      Cols.even([
-        AppCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const H('Income by service (sample estimate)', info: 'insights'), BarRows(inc, fmt: (v) => pkr(v))])),
-        AppCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const H('Prescribing (sample)', info: 'insights'), BarRows([for (final m in mS) [m[0], m[1]]]), const VGap(8), Hint('Antibiotics ${(ab / mt * 100).round()}% of lines · dispensary ${(dint / mt * 100).round()}% / external ${100 - (dint / mt * 100).round()}%')])),
-      ], breakpoint: 760),
-      const VGap(16),
-      Cols.even([
-        AppCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const H('Common complaints (sample + live)', info: 'insights'), BarRows([for (final m in cS) [m[0], m[1]]])])),
-        AppCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const H('Common diagnoses (sample)', info: 'insights'), BarRows([for (final m in dS) [m[0], m[1]]])])),
-      ], breakpoint: 760),
-      const VGap(16),
+        )
+      else ...[
+        AppCard(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const H('Visits per day, last 30 days (sample)', info: 'insights'),
+            SizedBox(
+              height: 140,
+              child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                for (final v in hist)
+                  Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 1.5), child: Container(height: 130 * v / mx, decoration: BoxDecoration(color: C.acc.withValues(alpha: .85), borderRadius: BorderRadius.circular(3))))),
+              ]),
+            ),
+            const VGap(6),
+            Hint('$V visits, about ${(V / 30).round()} a day.'),
+          ]),
+        ),
+        const VGap(16),
+        Cols.even([
+          AppCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const H('Income by service (sample estimate)', info: 'insights'), BarRows(inc, fmt: (v) => pkr(v))])),
+          AppCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const H('Prescribing (sample)', info: 'insights'), BarRows([for (final m in mS) [m[0], m[1]]]), const VGap(8), Hint('Antibiotics ${(ab / mt * 100).round()}% of lines · dispensary ${(dint / mt * 100).round()}% / external ${100 - (dint / mt * 100).round()}%')])),
+        ], breakpoint: 760),
+        const VGap(16),
+        Cols.even([
+          AppCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const H('Common complaints (sample + live)', info: 'insights'), BarRows([for (final m in cS) [m[0], m[1]]])])),
+          AppCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const H('Common diagnoses (sample)', info: 'insights'), BarRows([for (final m in dS) [m[0], m[1]]])])),
+        ], breakpoint: 760),
+        const VGap(16),
+      ],
       ResearchExport(),
     ]);
   }

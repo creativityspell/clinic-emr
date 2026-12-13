@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:qr/qr.dart';
@@ -8,7 +9,7 @@ import 'paper.dart';
 
 pw.TextAlign _al(PLine l) => l.center ? pw.TextAlign.center : (l.right ? pw.TextAlign.right : pw.TextAlign.left);
 
-pw.Widget _block(PB b, bool thermal) {
+pw.Widget _block(PB b, bool thermal, pw.Font? urdu) {
   final fs = thermal ? 8.5 : 10.5;
   if (b is PLine) {
     return pw.Padding(
@@ -21,7 +22,15 @@ pw.Widget _block(PB b, bool thermal) {
             style: pw.TextStyle(fontSize: fs),
             children: [
               for (final s in b.spans)
-                pw.TextSpan(text: s.t, style: pw.TextStyle(fontSize: fs, fontWeight: s.b ? pw.FontWeight.bold : pw.FontWeight.normal, fontStyle: s.i ? pw.FontStyle.italic : pw.FontStyle.normal)),
+                pw.TextSpan(
+                  text: s.t,
+                  style: pw.TextStyle(
+                    fontSize: fs,
+                    font: s.ur ? urdu : null,
+                    fontWeight: s.b ? pw.FontWeight.bold : pw.FontWeight.normal,
+                    fontStyle: s.i ? pw.FontStyle.italic : pw.FontStyle.normal,
+                  ),
+                ),
             ],
           ),
         ),
@@ -73,16 +82,21 @@ pw.Widget _block(PB b, bool thermal) {
 }
 
 Future<Uint8List> renderPdf(PaperDoc d) async {
+  pw.Font? urdu;
+  try {
+    final data = await rootBundle.load('assets/fonts/NotoNastaliqUrdu.ttf');
+    urdu = pw.Font.ttf(data);
+  } catch (_) {}
   final doc = pw.Document(title: d.title);
   if (d.thermal) {
     final roll = d.paper == '58' ? PdfPageFormat.roll57 : PdfPageFormat.roll80;
     final fmt = roll.copyWith(marginLeft: 6, marginRight: 6, marginTop: 8, marginBottom: 8);
-    doc.addPage(pw.Page(pageFormat: fmt, build: (ctx) => pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [for (final b in d.blocks) _block(b, true)])));
+    doc.addPage(pw.Page(pageFormat: fmt, build: (ctx) => pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [for (final b in d.blocks) _block(b, true, urdu)])));
   } else {
     doc.addPage(pw.MultiPage(
       pageFormat: PdfPageFormat.a4,
       margin: const pw.EdgeInsets.all(40),
-      build: (ctx) => [for (final b in d.blocks) _block(b, false)],
+      build: (ctx) => [for (final b in d.blocks) _block(b, false, urdu)],
     ));
   }
   return doc.save();

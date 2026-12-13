@@ -4,32 +4,32 @@ import 'package:gp_clinic_emr/core/util.dart';
 
 void main() {
   group('doseUrdu', () {
-    test('1+0+1 → aik subha, aik sham', () {
-      expect(doseUrdu('1+0+1'), 'aik subha, aik sham');
+    test('1+0+1 -> morning + evening', () {
+      expect(doseUrdu('1+0+1'), 'ایک صبح، ایک شام');
     });
-    test('1+1+1 → three slots', () {
-      expect(doseUrdu('1+1+1'), 'aik subha, aik dopahar, aik sham');
+    test('1+1+1 -> three slots', () {
+      expect(doseUrdu('1+1+1'), 'ایک صبح، ایک دوپہر، ایک شام');
     });
-    test('1+1+1+1 → four slots', () {
-      expect(doseUrdu('1+1+1+1'), 'aik subha, aik dopahar, aik sham, aik raat');
+    test('1+1+1+1 -> four slots', () {
+      expect(doseUrdu('1+1+1+1'), 'ایک صبح، ایک دوپہر، ایک شام، ایک رات');
     });
-    test('2+0+2 → do subha, do sham', () {
-      expect(doseUrdu('2+0+2'), 'do subha, do sham');
+    test('2+0+2 -> two morning + two evening', () {
+      expect(doseUrdu('2+0+2'), 'دو صبح، دو شام');
     });
-    test('0+0+1 → aik sham', () {
-      expect(doseUrdu('0+0+1'), 'aik sham');
+    test('0+0+1 -> evening only', () {
+      expect(doseUrdu('0+0+1'), 'ایک شام');
     });
-    test('stat → foran', () {
-      expect(doseUrdu('1+0+0 (stat)'), 'aik subha, foran');
+    test('stat -> immediately', () {
+      expect(doseUrdu('1+0+0 (stat)'), 'ایک صبح، فوراً');
     });
   });
 
   group('spoonUrdu', () {
     test('teaspoon', () {
-      expect(spoonUrdu('tsp'), 'aik chaye ka chamach');
+      expect(spoonUrdu('tsp'), 'ایک چائے کا چمچ');
     });
     test('tablespoon', () {
-      expect(spoonUrdu('tbsp'), 'aik khanay ka chamach');
+      expect(spoonUrdu('tbsp'), 'ایک کھانے کا چمچ');
     });
   });
 }

@@ -37,7 +37,18 @@ class PaperView extends StatelessWidget {
         child: SizedBox(
           width: double.infinity,
           child: Text.rich(
-            TextSpan(children: [for (final s in b.spans) TextSpan(text: s.t, style: TextStyle(fontWeight: s.b ? FontWeight.w700 : FontWeight.w400, fontStyle: s.i ? FontStyle.italic : FontStyle.normal))]),
+            TextSpan(children: [
+              for (final s in b.spans)
+                TextSpan(
+                  text: s.t,
+                  style: TextStyle(
+                    fontWeight: s.b ? FontWeight.w700 : FontWeight.w400,
+                    fontStyle: s.i ? FontStyle.italic : FontStyle.normal,
+                    fontFamily: s.ur ? 'NotoNastaliqUrdu' : null,
+                    fontSize: s.ur ? fs * 1.15 : null,
+                  ),
+                ),
+            ]),
             textAlign: b.center ? TextAlign.center : (b.right ? TextAlign.right : TextAlign.left),
             style: ts(size: fs, color: Colors.black, height: 1.35),
           ),

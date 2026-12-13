@@ -7,8 +7,8 @@ import '../data/models.dart';
 
 class Span {
   final String t;
-  final bool b, i;
-  const Span(this.t, {this.b = false, this.i = false});
+  final bool b, i, ur;
+  const Span(this.t, {this.b = false, this.i = false, this.ur = false});
 }
 
 abstract class PB {
@@ -90,15 +90,20 @@ List<PB> _rxLine(RxLine l, int n) {
   final f = app.drugById(l.id);
   final name = f == null ? l.id : '${f.g} (${f.br}) ${f.st}';
   final spoonEn = l.spoon == 'tbsp' ? 'tablespoon' : (l.spoon == 'tsp' ? 'teaspoon' : '');
-  final lines = <String>[
+  final urdu = '${doseUrdu(l.pat)}${l.spoon.isNotEmpty ? ' · ${spoonUrdu(l.spoon)}' : ''}';
+  final head = <String>[
     '$n. $name',
     '   ${l.pat} x ${l.days} days, qty ${l.qty}${spoonEn.isNotEmpty ? ' · $spoonEn' : ''}',
-    '   ${doseUrdu(l.pat)}',
-    if (l.spoon.isNotEmpty) '   ${spoonUrdu(l.spoon)}',
-    '   ${l.ins}',
   ];
-  if (l.by == 'LHV' && !l.cos) lines.add('   [LHV entry, awaiting doctor co-sign]');
-  return [PLine([Span(lines.join('\n'))], top: 3)];
+  if (l.by == 'LHV' && !l.cos) head.add('   [LHV entry, awaiting doctor co-sign]');
+  final tail = l.ins.isNotEmpty ? '\n   ${l.ins}' : '';
+  return [
+    PLine([
+      Span('${head.join('\n')}\n   '),
+      Span(urdu, ur: true),
+      Span(tail),
+    ], top: 3),
+  ];
 }
 
 List<PB> _patientTop(Patient p, {String receiptNo = ''}) {

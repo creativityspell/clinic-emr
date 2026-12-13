@@ -128,12 +128,22 @@ double? parseDouble(String s) {
 
 String cap(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 
+/// Age in whole years from a YYYY-MM-DD date of birth (null if unparseable).
+int? ageFromDob(String dob) {
+  final dt = DateTime.tryParse(dob.trim());
+  if (dt == null) return null;
+  final now = DateTime.now();
+  var a = now.year - dt.year;
+  if (now.month < dt.month || (now.month == dt.month && now.day < dt.day)) a--;
+  return a >= 0 ? a : null;
+}
+
 // ---------------------------------------------------------------- Urdu dose / spoon text
 
-const List<String> _urduDigits = ['sifar', 'aik', 'do', 'teen', 'chaar', 'paanch'];
-const List<String> _urduSlots = ['subha', 'dopahar', 'sham', 'raat'];
+const List<String> _urduDigits = ['صفر', 'ایک', 'دو', 'تین', 'چار', 'پانچ'];
+const List<String> _urduSlots = ['صبح', 'دوپہر', 'شام', 'رات'];
 
-/// Urdu for a dose pattern like "1+0+1" → "aik subha, aik sham".
+/// Urdu for a dose pattern like "1+0+1" → "ایک صبح، ایک شام".
 String doseUrdu(String pat) {
   var p = pat;
   final stat = p.contains('stat');
@@ -148,9 +158,9 @@ String doseUrdu(String pat) {
       out.add('$word ${_urduSlots[i]}');
     }
   }
-  final s = out.join(', ');
-  return stat ? '$s, foran' : s;
+  final s = out.join('، ');
+  return stat ? '$s، فوراً' : s;
 }
 
 /// Urdu for a spoon size: teaspoon / tablespoon.
-String spoonUrdu(String spoon) => spoon == 'tbsp' ? 'aik khanay ka chamach' : 'aik chaye ka chamach';
+String spoonUrdu(String spoon) => spoon == 'tbsp' ? 'ایک کھانے کا چمچ' : 'ایک چائے کا چمچ';

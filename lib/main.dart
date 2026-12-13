@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import 'data/app_state.dart';
 import 'data/auth.dart';
+import 'data/cloud_sync.dart';
 import 'ui/auth_screen.dart';
 import 'ui/shell.dart';
 import 'ui/widgets.dart';
@@ -29,14 +30,37 @@ class _EmrAppState extends State<EmrApp> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     app.onToast = _toast;
+    app.onAutoCloud = CloudSync.backup;
     auth.addListener(_syncRole);
+    HardwareKeyboard.instance.addHandler(_onHardwareKey);
   }
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onHardwareKey);
     auth.removeListener(_syncRole);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  /// Global zoom shortcuts: Ctrl + / Ctrl - / Ctrl 0.
+  bool _onHardwareKey(KeyEvent e) {
+    if (e is! KeyDownEvent) return false;
+    if (!HardwareKeyboard.instance.isControlPressed) return false;
+    final k = e.logicalKey;
+    if (k == LogicalKeyboardKey.equal || k == LogicalKeyboardKey.add || k == LogicalKeyboardKey.numpadAdd) {
+      app.setZoom(app.zoom + 0.1);
+      return true;
+    }
+    if (k == LogicalKeyboardKey.minus || k == LogicalKeyboardKey.numpadSubtract) {
+      app.setZoom(app.zoom - 0.1);
+      return true;
+    }
+    if (k == LogicalKeyboardKey.digit0 || k == LogicalKeyboardKey.numpad0) {
+      app.setZoom(1.0);
+      return true;
+    }
+    return false;
   }
 
   /// Fix the app role to the signed-in account's role (and swap demo data in/out).
@@ -95,33 +119,22 @@ class _EmrAppState extends State<EmrApp> with WidgetsBindingObserver {
             data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(app.zoom)),
             child: child ?? const SizedBox(),
           ),
-          home: CallbackShortcuts(
-            bindings: {
-              const SingleActivator(LogicalKeyboardKey.equal, control: true): () => app.setZoom(app.zoom + 0.1),
-              const SingleActivator(LogicalKeyboardKey.add, control: true): () => app.setZoom(app.zoom + 0.1),
-              const SingleActivator(LogicalKeyboardKey.numpadAdd, control: true): () => app.setZoom(app.zoom + 0.1),
-              const SingleActivator(LogicalKeyboardKey.minus, control: true): () => app.setZoom(app.zoom - 0.1),
-              const SingleActivator(LogicalKeyboardKey.numpadSubtract, control: true): () => app.setZoom(app.zoom - 0.1),
-              const SingleActivator(LogicalKeyboardKey.digit0, control: true): () => app.setZoom(1.0),
-              const SingleActivator(LogicalKeyboardKey.numpad0, control: true): () => app.setZoom(1.0),
-            },
-            child: Focus(
-              autofocus: true,
-              child: ListenableBuilder(
-                listenable: auth,
-                builder: (context, _) {
-                  if (!auth.ready) {
-                    return const Scaffold(body: Center(child: CircularProgressIndicator()));
-                  }
-                  if (auth.locked) return const LockScreen();
-                  // Reset the 30-minute idle countdown on any tap/click inside the app.
-                  return Listener(
-                    behavior: HitTestBehavior.translucent,
-                    onPointerDown: (_) => auth.resetIdle(),
-                    child: const Shell(),
-                  );
-                },
-              ),
+          home: Focus(
+            autofocus: true,
+            child: ListenableBuilder(
+              listenable: auth,
+              builder: (context, _) {
+                if (!auth.ready) {
+                  return const Scaffold(body: Center(child: CircularProgressIndicator()));
+                }
+                if (auth.locked) return const LockScreen();
+                // Reset the 30-minute idle countdown on any tap/click inside the app.
+                return Listener(
+                  behavior: HitTestBehavior.translucent,
+                  onPointerDown: (_) => auth.resetIdle(),
+                  child: const Shell(),
+                );
+              },
             ),
           ),
         ),

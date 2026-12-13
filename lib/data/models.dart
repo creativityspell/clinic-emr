@@ -290,6 +290,7 @@ class Patient {
   int tok;
   String name, father, sex, cnic, guard, phone, city, visit, emg;
   int? age;
+  String dob; // date of birth (YYYY-MM-DD), '' if not recorded
   List<String> phones2;
   List<String> allergies;
   bool allRec;
@@ -322,6 +323,7 @@ class Patient {
     this.father = '',
     this.sex = '',
     this.age,
+    this.dob = '',
     this.cnic = '',
     this.guard = '',
     this.phone = '',
@@ -385,6 +387,7 @@ class Patient {
         'father': father,
         'sex': sex,
         'age': age,
+        'dob': dob,
         'cnic': cnic,
         'guard': guard,
         'phone': phone,
@@ -434,6 +437,7 @@ class Patient {
       father: js(j['father']),
       sex: js(j['sex']),
       age: jin(j['age']),
+      dob: js(j['dob']),
       cnic: js(j['cnic']),
       guard: js(j['guard']),
       phone: js(j['phone']),

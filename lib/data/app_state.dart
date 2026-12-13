@@ -83,9 +83,10 @@ class MergeSession {
 /// Values of the registration form.
 class RegForm {
   String name, father, sex, cnic, guard, phone, city, visit, allergies, chronic, emg;
+  String dob;
   int? age;
   bool consent;
-  RegForm({this.name = '', this.father = '', this.sex = '', this.age, this.cnic = '', this.guard = '', this.phone = '', this.city = '', this.visit = 'New', this.allergies = '', this.chronic = '', this.emg = '', this.consent = false});
+  RegForm({this.name = '', this.father = '', this.sex = '', this.age, this.dob = '', this.cnic = '', this.guard = '', this.phone = '', this.city = '', this.visit = 'New', this.allergies = '', this.chronic = '', this.emg = '', this.consent = false});
 }
 
 /// In-progress registration, kept across lock/unlock so typed details survive.
@@ -219,6 +220,8 @@ class AppState extends ChangeNotifier {
   String savedAt = '';
   String cloudAt = '';
   double zoom = 1.0;
+  bool _cloudBusy = false;
+  Future<void> Function()? onAutoCloud;
 
   /// 0 = unsaved, 1 = device only, 2 = online only, 3 = device + online.
   int get saveState {
@@ -435,7 +438,8 @@ class AppState extends ChangeNotifier {
         p.name = f.name;
         p.father = f.father;
         p.sex = f.sex;
-        p.age = f.age;
+        p.age = f.dob.isNotEmpty ? ageFromDob(f.dob) : f.age;
+        p.dob = f.dob;
         p.cnic = f.cnic;
         p.guard = f.guard;
         p.phone = f.phone;
@@ -468,7 +472,8 @@ class AppState extends ChangeNotifier {
       name: f.name,
       father: f.father,
       sex: f.sex,
-      age: f.age,
+      age: f.dob.isNotEmpty ? ageFromDob(f.dob) : f.age,
+      dob: f.dob,
       cnic: f.cnic,
       guard: f.guard,
       phone: f.phone,
@@ -1544,6 +1549,14 @@ class AppState extends ChangeNotifier {
     dirty = false;
     savedAt = DateTime.now().toIso8601String();
     notifyListeners();
+    // Automatic cloud backup (at most once every 30 s).
+    if (cloudAuto && cloudUrl.isNotEmpty && onAutoCloud != null && !_cloudBusy) {
+      final last = DateTime.tryParse(cloudAt) ?? DateTime(2000);
+      if (DateTime.now().difference(last).inSeconds >= 30) {
+        _cloudBusy = true;
+        onAutoCloud!().whenComplete(() => _cloudBusy = false);
+      }
+    }
   }
 
   /// Enter demo mode: load sample data in memory without touching real data.

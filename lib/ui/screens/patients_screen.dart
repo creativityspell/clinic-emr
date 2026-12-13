@@ -99,6 +99,7 @@ class RegForm_ extends StatefulWidget {
 class _RegFormState extends State<RegForm_> with FormCtls<RegForm_> {
   String sex = '', city = 'Multan', visit = 'New';
   bool consent = false;
+  bool dobMode = false;
   bool _saved = false;
   String find = '';
   Patient? get ep => app.patientById(app.edit);
@@ -111,6 +112,8 @@ class _RegFormState extends State<RegForm_> with FormCtls<RegForm_> {
       ctl('name', p.name);
       ctl('father', p.father);
       ctl('age', p.age?.toString() ?? '');
+      ctl('dob', p.dob);
+      dobMode = p.dob.isNotEmpty;
       ctl('cnic', p.cnic);
       ctl('guard', p.guard);
       ctl('phone', p.phone);
@@ -128,6 +131,8 @@ class _RegFormState extends State<RegForm_> with FormCtls<RegForm_> {
         ctl('name', d.name);
         ctl('father', d.father);
         ctl('age', d.age?.toString() ?? '');
+        ctl('dob', d.dob);
+        dobMode = d.dob.isNotEmpty;
         ctl('cnic', d.cnic);
         ctl('guard', d.guard);
         ctl('phone', d.phone);
@@ -160,7 +165,8 @@ class _RegFormState extends State<RegForm_> with FormCtls<RegForm_> {
         name: val('name'),
         father: val('father'),
         sex: sex,
-        age: int.tryParse(val('age')),
+        age: dobMode ? ageFromDob(val('dob')) : int.tryParse(val('age')),
+        dob: dobMode ? val('dob') : '',
         cnic: val('cnic'),
         guard: val('guard'),
         phone: val('phone'),
@@ -175,11 +181,18 @@ class _RegFormState extends State<RegForm_> with FormCtls<RegForm_> {
   @override
   Widget build(BuildContext context) {
     final edit = ep;
-    final age = int.tryParse(val('age'));
+    if (!_saved) regDraft = _form(); // keep the draft current across lock/unlock
+    final age = dobMode ? ageFromDob(val('dob')) : int.tryParse(val('age'));
     final f = _form();
     final ex = app.expectedList(name: f.name, father: f.father, sex: f.sex, age: f.age, cnic: f.cnic, guard: f.guard, phone: f.phone, city: f.city, allRec: f.allergies.isNotEmpty, consent: f.consent);
     final ok = ex.where((x) => x.ok).length;
     final dup = app.findDuplicate(excludeId: app.edit, cnic: f.cnic, phone: f.phone);
+    final ph = digits(val('phone'));
+    final family = ph.length >= 11 ? app.patients.where((p) => digits(p.phone) == ph || p.phones2.any((x) => digits(x) == ph)).toList() : <Patient>[];
+    final personExists = val('cnic').length >= 15 && app.patients.any((p) => p.cnic == val('cnic'));
+    // Decide new vs follow-up automatically (no asking).
+    final statusLabel = personExists ? 'Existing patient · follow-up' : (family.isNotEmpty ? 'New person · family on file' : 'New patient');
+    visit = personExists ? 'Follow-up' : 'New';
     final q = find.trim().toLowerCase();
     final hit = q.isEmpty ? <Patient>[] : app.patients.where((p) => ('${p.name}${p.mr}${p.cnic}${p.phone}').toLowerCase().contains(q)).toList();
 
@@ -199,7 +212,17 @@ class _RegFormState extends State<RegForm_> with FormCtls<RegForm_> {
               Field(ctl('father'), onChanged: (_) => setState(() {})),
               Cols([
                 ColW(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Lbl('Gender', info: 'sex'), Drop(value: sex, items: const ['', 'Male', 'Female', 'Other'], onChanged: (v) => setState(() => sex = v))])),
-                ColW(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Lbl('Age (years)', info: 'age'), Field(ctl('age'), keyboard: TextInputType.number, formatters: kIntFmt, onChanged: (_) => setState(() {}))])),
+                ColW(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Lbl('Age or date of birth', info: 'age'),
+                  Seg(items: const [['age', 'Age'], ['dob', 'DOB']], value: dobMode ? 'dob' : 'age', onChanged: (v) => setState(() => dobMode = v == 'dob')),
+                  const VGap(6),
+                  if (!dobMode)
+                    Field(ctl('age'), keyboard: TextInputType.number, formatters: kIntFmt, onChanged: (_) => setState(() {}))
+                  else ...[
+                    Field(ctl('dob'), hint: 'YYYY-MM-DD', onChanged: (_) => setState(() {})),
+                    if (ageFromDob(val('dob')) != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text('Age: ${ageFromDob(val('dob'))} years', style: ts(size: 12, color: C.mute))),
+                  ],
+                ])),
               ], gap: 12, breakpoint: 0),
               const Lbl('CNIC', info: 'cnic'),
               Field(ctl('cnic'), hint: '12345-1234567-1', keyboard: TextInputType.number, onChanged: _cnic),
@@ -209,9 +232,33 @@ class _RegFormState extends State<RegForm_> with FormCtls<RegForm_> {
               const H('Contact and medical alerts', info: 'allergies'),
               const Lbl('Mobile', info: 'phone', top: 0),
               Field(ctl('phone'), hint: '03XX XXXXXXX', keyboard: TextInputType.phone, onChanged: (_) => setState(() {})),
+              if (family.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(color: C.soft, borderRadius: BorderRadius.circular(8), border: Border.all(color: C.line)),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('Already on this number (${family.length})', style: ts(size: 12, w: w6, color: C.mute)),
+                      const VGap(4),
+                      for (final m in family.take(6))
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 2),
+                          child: Row(children: [
+                            Expanded(child: Text('${m.displayName} · ${m.mr} · ${m.ageText} · ${m.sex}', style: ts(size: 12.5))),
+                            Btn('Open', sm: true, onTap: () => app.startVisit(m.id, 'visit')),
+                          ]),
+                        ),
+                    ]),
+                  ),
+                ),
               Cols([
                 ColW(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Lbl('City', info: 'city'), Drop(value: city, items: ['', ...kCities], onChanged: (v) => setState(() => city = v))])),
-                ColW(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Lbl('Visit type', info: 'visit'), Drop(value: visit, items: const ['New', 'Follow-up', 'Emergency'], onChanged: (v) => setState(() => visit = v))])),
+                ColW(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Lbl('Visit', info: 'visit'),
+                  Padding(padding: const EdgeInsets.only(top: 8), child: Pill(statusLabel, bg: personExists ? C.ambl : C.accl, fg: personExists ? C.amb : C.acc)),
+                ])),
               ], gap: 12, breakpoint: 0),
               const Lbl('Known allergies', info: 'allergies'),
               Field(ctl('all'), hint: 'e.g. Penicillin, or type: None known', onChanged: (_) => setState(() {})),
