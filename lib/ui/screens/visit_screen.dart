@@ -237,16 +237,19 @@ class ConsultPanel extends StatelessWidget {
             app.touch();
           }),
         ]),
-        const Lbl('Investigations', info: 'inv'),
-        BField(key: ValueKey('inv-${p.id}'), value: p.inv, hint: 'e.g. CBC, chest X-ray', enabled: !lock, onChanged: (x) {
+        const Lbl('Investigations — tap to suggest a test', info: 'inv'),
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          for (final t in kLab)
+            TagChip('${t[0]} · ${pkr(t[1] as num)}', on: p.labs.any((l) => l.sug && l.t == t[0]), onTap: () {
+              if (!lock) app.suggestLab(p, t[0] as String);
+            }),
+        ]),
+        const Hint('Suggested tests appear in Labs and imaging, where you confirm the patient agrees to pay, order them, and record results.'),
+        const Lbl('Other investigations (free text)', info: 'inv'),
+        BField(key: ValueKey('inv-${p.id}'), value: p.inv, hint: 'e.g. CT scan at an outside centre', enabled: !lock, onChanged: (x) {
           p.inv = x;
           app.quiet();
         }),
-        if (p.inv.trim().isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Align(alignment: Alignment.centerLeft, child: Btn('Send to Labs/Imaging', sm: true, onTap: lock ? null : () => app.sendInvToLabs(p))),
-          ),
         const Lbl('Advice', info: 'advice'),
         BField(key: ValueKey('adv-${p.id}'), value: p.advice, lines: 3, enabled: !lock, onChanged: (x) {
           p.advice = x;

@@ -246,9 +246,10 @@ class HistEntry {
 
 class LabOrder {
   String t, place, date, res, flag;
-  LabOrder({required this.t, required this.place, required this.date, this.res = '', this.flag = 'Normal'});
-  Map<String, dynamic> toJson() => {'t': t, 'place': place, 'date': date, 'res': res, 'flag': flag};
-  factory LabOrder.fromJson(Map<String, dynamic> j) => LabOrder(t: js(j['t']), place: js(j['place']), date: js(j['date']), res: js(j['res']), flag: js(j['flag'], 'Normal'));
+  bool sug; // suggested by the doctor, awaiting the patient's payment/order
+  LabOrder({required this.t, required this.place, required this.date, this.res = '', this.flag = 'Normal', this.sug = false});
+  Map<String, dynamic> toJson() => {'t': t, 'place': place, 'date': date, 'res': res, 'flag': flag, 'sug': sug};
+  factory LabOrder.fromJson(Map<String, dynamic> j) => LabOrder(t: js(j['t']), place: js(j['place']), date: js(j['date']), res: js(j['res']), flag: js(j['flag'], 'Normal'), sug: jb(j['sug']));
 }
 
 class FileRec {

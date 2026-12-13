@@ -699,6 +699,41 @@ class AppState extends ChangeNotifier {
     toast(inHouse ? 'Ordered and added to the bill' : 'Ordered');
   }
 
+  /// Doctor suggests a test from the shared catalogue (shown in Labs and imaging).
+  void suggestLab(Patient p, String name) {
+    final ex = p.labs.indexWhere((l) => l.sug && l.t.toLowerCase() == name.toLowerCase());
+    if (ex >= 0) {
+      p.labs.removeAt(ex);
+    } else {
+      p.labs.add(LabOrder(t: name, place: 'In-house', date: today(), sug: true));
+    }
+    touch();
+  }
+
+  double _labPrice(String name) {
+    for (final x in kLab) {
+      if ((x[0] as String).toLowerCase() == name.toLowerCase()) return (x[1] as num).toDouble();
+    }
+    return 0;
+  }
+
+  /// Patient agrees to pay: turn a suggestion into a real order (adds to the bill).
+  void confirmLab(Patient p, int i, bool inHouse) {
+    if (i < 0 || i >= p.labs.length) return;
+    final l = p.labs[i];
+    l.sug = false;
+    l.place = inHouse ? 'In-house' : 'Outside';
+    if (inHouse && !p.bill.closed) p.bill.items.add(BillItem('Lab: ${l.t}', 1, _labPrice(l.t), 'proc'));
+    touch();
+    toast(inHouse ? 'Ordered and added to the bill' : 'Ordered from an outside lab');
+  }
+
+  void removeLab(Patient p, int i) {
+    if (i < 0 || i >= p.labs.length) return;
+    p.labs.removeAt(i);
+    touch();
+  }
+
   void fileAdd(Patient p, String n, String t, [String path = '']) {
     p.files.add(FileRec(n, t, today(), path));
     touch();

@@ -78,11 +78,22 @@ class _LabsPanelState extends State<LabsPanel> {
         const Hint('In-house tests are added to the bill.'),
       ]),
     );
+    final sug = <int>[for (var i = 0; i < p.labs.length; i++) if (p.labs[i].sug) i];
     final results = AppCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const H('Labs and imaging', info: 'labs'),
+        if (sug.isNotEmpty) ...[
+          Text('Suggested by the doctor — confirm the patient agrees to pay', style: ts(size: 12, color: C.mute)),
+          const VGap(6),
+          for (final i in sug) _SuggestedRow(key: ValueKey('sug-${p.id}-$i'), p: p, i: i),
+          const VGap(10),
+          const Divider(height: 1),
+          const VGap(10),
+        ],
         const H('Results', info: 'labs'),
-        if (p.labs.isEmpty) const Hint('No tests ordered.'),
-        for (var i = 0; i < p.labs.length; i++) _LabRow(key: ValueKey('lab-${p.id}-$i'), p: p, i: i),
+        if (p.labs.where((l) => !l.sug).isEmpty) const Hint('No tests ordered yet.'),
+        for (var i = 0; i < p.labs.length; i++)
+          if (!p.labs[i].sug) _LabRow(key: ValueKey('lab-${p.id}-$i'), p: p, i: i),
       ]),
     );
     final attachments = AppCard(
@@ -96,6 +107,36 @@ class _LabsPanelState extends State<LabsPanel> {
       const VGap(16),
       attachments,
     ]);
+  }
+}
+
+class _SuggestedRow extends StatelessWidget {
+  final Patient p;
+  final int i;
+  const _SuggestedRow({super.key, required this.p, required this.i});
+  @override
+  Widget build(BuildContext context) {
+    final l = p.labs[i];
+    double price = 0;
+    for (final x in kLab) {
+      if ((x[0] as String).toLowerCase() == l.t.toLowerCase()) price = (x[1] as num).toDouble();
+    }
+    return LineItem(
+      first: i == 0,
+      child: Row(children: [
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(l.t, style: ts(w: w6)),
+            Text(price > 0 ? '${pkr(price)} · in-house or outside' : 'Price not set', style: ts(size: 12, color: C.mute)),
+          ]),
+        ),
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          Btn('Order · patient pays', sm: true, pri: true, onTap: () => app.confirmLab(p, i, true)),
+          Btn('Outside lab', sm: true, onTap: () => app.confirmLab(p, i, false)),
+          Btn('Remove', sm: true, onTap: () => app.removeLab(p, i)),
+        ]),
+      ]),
+    );
   }
 }
 

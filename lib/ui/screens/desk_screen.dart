@@ -57,35 +57,112 @@ Widget deskScreen(BuildContext context) {
 
 class OverviewPanel extends StatelessWidget {
   const OverviewPanel({super.key});
+
+  static String _d(DateTime x) => '${x.year.toString().padLeft(4, '0')}-${x.month.toString().padLeft(2, '0')}-${x.day.toString().padLeft(2, '0')}';
+
   @override
   Widget build(BuildContext context) {
     final P = app.patients;
-    final hist = sampleHist();
+
+    // Visits per day (last 30 days) from real visit history.
+    final dayCount = <String, int>{};
+    for (final p in P) {
+      for (final h in p.hist) {
+        if (h.d.isNotEmpty) dayCount[h.d] = (dayCount[h.d] ?? 0) + 1;
+      }
+      if (p.qDate.isNotEmpty) dayCount[p.qDate] = (dayCount[p.qDate] ?? 0) + 1;
+    }
+    final now = DateTime.now();
+    final hist = <int>[for (var i = 29; i >= 0; i--) dayCount[_d(now.subtract(Duration(days: i)))] ?? 0];
     final V = hist.fold<int>(0, (a, b) => a + b);
-    final live = P.fold<double>(0, (a, p) => a + p.bill.pay.fold<double>(0, (x, y) => x + y.a)) + app.adms.fold<double>(0, (a, x) => a + x.adv.fold<double>(0, (s, y) => s + y.a));
+    final mx = hist.fold<int>(1, (a, b) => b > a ? b : a);
+
+    final live = P.fold<double>(0, (a, p) => a + p.bill.pay.fold<double>(0, (x, y) => x + y.a)) +
+        app.adms.fold<double>(0, (a, x) => a + x.adv.fold<double>(0, (s, y) => s + y.a));
+
+    // Income by service from real bill lines.
+    double fee = 0, proc = 0, ward = 0, labs = 0, meds = 0, other = 0;
+    void addItem(BillItem it) {
+      final amt = it.q * it.r;
+      switch (it.k) {
+        case 'fee':
+          fee += amt;
+          break;
+        case 'proc':
+          if (it.t.toLowerCase().startsWith('lab')) {
+            labs += amt;
+          } else {
+            proc += amt;
+          }
+          break;
+        case 'bed':
+        case 'nur':
+          ward += amt;
+          break;
+        case 'rx':
+        case 'med':
+          meds += amt;
+          break;
+        default:
+          other += amt;
+      }
+    }
+
+    for (final p in P) {
+      for (final it in p.bill.items) {
+        addItem(it);
+      }
+    }
+    for (final a in app.adms) {
+      for (final it in a.charges) {
+        addItem(it);
+      }
+    }
+    final inc = <List<Object>>[
+      ['OPD fees', fee.round()],
+      ['Procedures', proc.round()],
+      ['Labs / imaging', labs.round()],
+      ['Ward', ward.round()],
+      if (meds > 0) ['Dispensary', meds.round()],
+      if (other > 0) ['Other', other.round()],
+    ];
+
+    // Prescribing from real prescription lines.
+    final dm = <String, int>{};
+    for (final p in P) {
+      for (final l in p.rx) {
+        final n = app.drugById(l.id)?.g ?? l.id;
+        dm[n] = (dm[n] ?? 0) + 1;
+      }
+    }
+    final mTop = dm.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+    final rxTotal = dm.values.fold<int>(0, (a, b) => a + b);
+
+    // Complaints and diagnoses from real records.
     final cc = <String, int>{};
+    final dd = <String, int>{};
     for (final p in P) {
       for (final c in p.cc) {
         cc[c] = (cc[c] ?? 0) + 1;
       }
+      for (final d in p.dxs) {
+        final k = d.text.isEmpty ? d.code : d.text;
+        if (k.isNotEmpty) dd[k] = (dd[k] ?? 0) + 1;
+      }
     }
-    final cS = [for (final e in const [['Fever', 142], ['Cough', 118], ['Abdominal pain', 74], ['Headache', 66], ['Diarrhoea', 51], ['Sore throat', 47]]) [e[0], (e[1] as int) + (cc[e[0]] ?? 0)]];
-    const dS = [['Viral URTI', 96], ['Gastroenteritis', 58], ['Hypertension follow-up', 44], ['Diabetes follow-up', 37], ['UTI', 22]];
-    const mS = [['Paracetamol', 210], ['Cetirizine', 98], ['ORS', 74], ['Omeprazole', 63], ['Amoxicillin', 41], ['Azithromycin', 36]];
-    final mt = mS.fold<int>(0, (a, b) => a + (b[1] as int));
-    const ab = 41 + 36;
-    const dint = 210 + 98 + 74 + 41;
-    final inc = <List<Object>>[['OPD fees', V * app.fee], ['Dispensary', (V * .62 * 380).round()], ['Procedures', (V * .12 * 350).round()]];
+    final cTop = cc.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+    final dTop = dd.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+
     final stockVal = app.drugs.where((f) => f.src == 'int').fold<double>(0, (a, f) => a + f.stock * f.price);
     final low = app.drugs.where((f) => f.src == 'int' && f.run && !f.pend && f.stock < 30).length;
     final expN = app.batches.where((b) => b.st == 'ok' && app.expSoon(b)).length;
-    final mx = hist.reduce((a, b) => a > b ? a : b);
     Widget tile(String l, String v, String s) => AppCard(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Hint(l), Text(v, style: ts(size: 24, w: w65, ls: -.4)), Hint(s)]));
+    Widget bars(List<MapEntry<String, int>> e) => e.isEmpty ? const Hint('No data yet — this fills in as you see patients.') : BarRows([for (final x in e.take(6)) [x.key, x.value]]);
 
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Row(children: [Text('Insights', style: ts(size: 17, w: w65)), const HGap(8), const InfoIcon('insights')]),
       const VGap(2),
-      Text('Doctor only. Live figures come from your records; the 30-day charts use illustrative sample data.', style: ts(color: C.mute)),
+      Text('Doctor only. Every chart is computed live from your own records — no sample data.', style: ts(color: C.mute)),
       const VGap(14),
       TileRow([
         tile('Patients in queue', '${app.todayQueue.length}', 'live'),
@@ -94,40 +171,39 @@ class OverviewPanel extends StatelessWidget {
         tile('Admitted now', '${app.beds.where((b) => b.pid != null).length} of ${app.beds.length}', 'live'),
       ]),
       const VGap(16),
-      if (!app.showSample)
-        AppCard(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Hint('Sample charts are hidden because this is a fresh clinic. The live figures above are your own records.'),
+      AppCard(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const H('Visits per day, last 30 days', info: 'insights'),
+          SizedBox(
+            height: 140,
+            child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              for (final v in hist)
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 1.5),
+                    child: Container(
+                      height: v == 0 ? 2 : 130 * v / mx,
+                      decoration: BoxDecoration(color: v == 0 ? C.line : C.acc.withValues(alpha: .85), borderRadius: BorderRadius.circular(3)),
+                    ),
+                  ),
+                ),
+            ]),
           ),
-        )
-      else ...[
-        AppCard(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const H('Visits per day, last 30 days (sample)', info: 'insights'),
-            SizedBox(
-              height: 140,
-              child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                for (final v in hist)
-                  Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 1.5), child: Container(height: 130 * v / mx, decoration: BoxDecoration(color: C.acc.withValues(alpha: .85), borderRadius: BorderRadius.circular(3))))),
-              ]),
-            ),
-            const VGap(6),
-            Hint('$V visits, about ${(V / 30).round()} a day.'),
-          ]),
-        ),
-        const VGap(16),
-        Cols.even([
-          AppCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const H('Income by service (sample estimate)', info: 'insights'), BarRows(inc, fmt: (v) => pkr(v))])),
-          AppCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const H('Prescribing (sample)', info: 'insights'), BarRows([for (final m in mS) [m[0], m[1]]]), const VGap(8), Hint('Antibiotics ${(ab / mt * 100).round()}% of lines · dispensary ${(dint / mt * 100).round()}% / external ${100 - (dint / mt * 100).round()}%')])),
-        ], breakpoint: 760),
-        const VGap(16),
-        Cols.even([
-          AppCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const H('Common complaints (sample + live)', info: 'insights'), BarRows([for (final m in cS) [m[0], m[1]]])])),
-          AppCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const H('Common diagnoses (sample)', info: 'insights'), BarRows([for (final m in dS) [m[0], m[1]]])])),
-        ], breakpoint: 760),
-        const VGap(16),
-      ],
+          const VGap(6),
+          Hint('$V visits in the last 30 days, about ${(V / 30).toStringAsFixed(1)} a day.'),
+        ]),
+      ),
+      const VGap(16),
+      Cols.even([
+        AppCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const H('Income by service', info: 'insights'), BarRows(inc, fmt: (v) => pkr(v))])),
+        AppCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const H('Prescribing', info: 'insights'), bars(mTop), if (rxTotal > 0) ...[const VGap(8), Hint('$rxTotal prescription lines in total.')]])),
+      ], breakpoint: 760),
+      const VGap(16),
+      Cols.even([
+        AppCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const H('Common complaints', info: 'insights'), bars(cTop)])),
+        AppCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const H('Common diagnoses', info: 'insights'), bars(dTop)])),
+      ], breakpoint: 760),
+      const VGap(16),
       ResearchExport(),
     ]);
   }
