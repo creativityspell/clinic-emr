@@ -1561,6 +1561,7 @@ class AppState extends ChangeNotifier {
       cloudUrl = kCloudUrl;
       cloudSecret = kCloudSecret;
     }
+    if (kCloudUrl.isNotEmpty) cloudAuto = true; // keep devices in sync
   }
 
   void loadDemo() {

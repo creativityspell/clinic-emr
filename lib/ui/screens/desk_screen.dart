@@ -830,6 +830,11 @@ class _SysPanelState extends State<SysPanel> with FormCtls<SysPanel> {
             final r = await CloudSync.backup();
             app.toast(r);
           }),
+          Btn('Sync with cloud', onTap: () async {
+            final r = await CloudSync.syncNow();
+            app.toast(r);
+            _load();
+          }),
           Btn('Restore from cloud', onTap: () async {
             final ok = await confirmBox(context, 'Restore from cloud?', 'This replaces everything on this device with the latest cloud backup.', yes: 'Restore');
             if (!ok) return;

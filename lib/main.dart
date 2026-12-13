@@ -63,10 +63,12 @@ class _EmrAppState extends State<EmrApp> with WidgetsBindingObserver {
     return false;
   }
 
+  bool _synced = false;
+
   /// Fix the app role to the signed-in account's role (and swap demo data in/out).
   void _syncRole() {
     final u = auth.current;
-    if (u != null) {
+    if (u != null && !auth.locked) {
       app.roleLocked = true;
       if (app.role != u.role) {
         app.role = u.role;
@@ -74,8 +76,17 @@ class _EmrAppState extends State<EmrApp> with WidgetsBindingObserver {
       }
       if (u.demo && !app.demoMode) app.enterDemo();
       if (!u.demo && app.demoMode) app.exitDemo();
+      // Pull/push once per unlock so phone and desktop converge.
+      if (app.cloudAuto && !_synced) {
+        _synced = true;
+        Future.delayed(const Duration(milliseconds: 1200), () async {
+          final r = await CloudSync.syncNow();
+          if (r.startsWith('Pulled')) app.toast(r);
+        });
+      }
     } else {
       app.roleLocked = false;
+      _synced = false;
       if (app.demoMode) app.exitDemo();
     }
   }
@@ -87,6 +98,7 @@ class _EmrAppState extends State<EmrApp> with WidgetsBindingObserver {
       auth.lock();
     } else if (state == AppLifecycleState.resumed) {
       auth.resetIdle();
+      if (app.cloudAuto) CloudSync.syncNow();
     }
   }
 
