@@ -70,6 +70,24 @@ Future<void> printVisitMenu(BuildContext context, Patient p) {
           showPaper(context, (th) => slipPaper(p, th));
         }),
         const VGap(8),
+        Btn('Prescription and bill together', full: true, onTap: () {
+          Navigator.of(c).pop();
+          showPaper(context, (th) => slipPaper(p, th));
+        }),
+        const VGap(12),
+        Text('Send by message', style: ts(size: 13, w: w6, color: C.mute)),
+        const VGap(6),
+        Btn('Message (SMS / WhatsApp)', full: true, onTap: () {
+          Navigator.of(c).pop();
+          showSmsComposer(context, p);
+        }),
+        const VGap(8),
+        Btn('Print prescription, then message', full: true, onTap: () async {
+          Navigator.of(c).pop();
+          await showPaper(context, (th) => rxPaper(p, th));
+          showSmsComposer(context, p);
+        }),
+        const VGap(8),
         Btn('Close', full: true, onTap: () => Navigator.of(c).pop()),
       ]),
     ),
