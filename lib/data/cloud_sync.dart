@@ -60,22 +60,20 @@ class CloudSync {
     }
   }
 
-  /// Two-way sync: whichever side is newer wins. Returns a short status.
+  /// Two-way sync: merges records by uid (newer wins), then pushes the result.
   static Future<String> syncNow() async {
     if (app.demoMode) return 'Not available in demo mode';
     if (_base().isEmpty) return 'No cloud URL set';
     try {
       final r = await _fetch();
       if (r == null) return await backup();
-      final cloudAt = DateTime.tryParse(r.at);
-      final local = DateTime.tryParse(app.savedAt);
-      if (cloudAt != null && (local == null || cloudAt.isAfter(local))) {
-        final ok = await app.restoreEncrypted(r.data);
-        if (!ok) return 'Could not decrypt the cloud copy';
-        app.markCloud();
-        return 'Pulled the newer cloud copy';
-      }
-      return await backup();
+      final cloudMap = await app.decryptBlob(r.data);
+      if (cloudMap == null) return 'Could not decrypt the cloud copy';
+      final res = app.mergeCloud(cloudMap);
+      final pushed = await backup();
+      if (pushed != 'Backed up') return pushed;
+      final added = res[0], changed = res[1];
+      return added + changed == 0 ? 'Already up to date' : 'Merged: $added new, $changed updated';
     } catch (e) {
       return 'Error: $e';
     }

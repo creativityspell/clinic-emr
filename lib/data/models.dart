@@ -287,6 +287,8 @@ List<Diagnosis> _dxsFromJson(Map<String, dynamic> j) {
 
 class Patient {
   int id;
+  String uid; // stable id used to merge records across devices
+  String updated; // ISO timestamp of the last local change
   String mr;
   int tok;
   String name, father, sex, cnic, guard, phone, city, visit, emg;
@@ -319,6 +321,8 @@ class Patient {
 
   Patient({
     required this.id,
+    this.uid = '',
+    this.updated = '',
     required this.mr,
     required this.tok,
     this.name = '',
@@ -384,6 +388,8 @@ class Patient {
 
   Map<String, dynamic> toJson() => {
         'id': id,
+        'uid': uid,
+        'updated': updated,
         'mr': mr,
         'tok': tok,
         'name': name,
@@ -435,6 +441,8 @@ class Patient {
     });
     return Patient(
       id: ji(j['id']),
+      uid: js(j['uid']),
+      updated: js(j['updated']),
       mr: js(j['mr']),
       tok: ji(j['tok']),
       name: js(j['name']),

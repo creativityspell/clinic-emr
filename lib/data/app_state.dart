@@ -247,6 +247,8 @@ class AppState extends ChangeNotifier {
 
   // ------------------------------------------------------------- basics
   void touch() {
+    final cp = curPatient;
+    if (cp != null) cp.updated = DateTime.now().toIso8601String();
     dirty = true;
     notifyListeners();
     _scheduleSave();
@@ -441,6 +443,7 @@ class AppState extends ChangeNotifier {
         p.sex = f.sex;
         p.age = f.dob.isNotEmpty ? ageFromDob(f.dob) : f.age;
         p.dob = f.dob;
+        p.updated = DateTime.now().toIso8601String();
         p.cnic = f.cnic;
         p.guard = f.guard;
         p.phone = f.phone;
@@ -468,6 +471,8 @@ class AppState extends ChangeNotifier {
     }
     final p = Patient(
       id: nextPid++,
+      uid: randomHex(16),
+      updated: DateTime.now().toIso8601String(),
       mr: 'MR-${nextMR++}',
       tok: takeToken(),
       name: f.name,
@@ -1460,6 +1465,7 @@ class AppState extends ChangeNotifier {
 
   void loadJson(Map<String, dynamic> j) {
     patients = jlist(j['patients'], Patient.fromJson);
+    _ensureUids();
     drugs = jlist(j['drugs'], Drug.fromJson);
     batches = jlist(j['batches'], Batch.fromJson);
     purchases = jlist(j['purchases'], Purchase.fromJson);
@@ -1566,7 +1572,57 @@ class AppState extends ChangeNotifier {
 
   void loadDemo() {
     seedInto(this);
+    _ensureUids();
     normalise();
+  }
+
+  /// Gives every patient a stable uid + timestamp (for cross-device merging).
+  void _ensureUids() {
+    for (final p in patients) {
+      if (p.uid.isEmpty) p.uid = randomHex(16);
+      if (p.updated.isEmpty) p.updated = DateTime.now().toIso8601String();
+    }
+  }
+
+  /// Decrypts a cloud blob into a state map.
+  Future<Map<String, dynamic>?> decryptBlob(String blob) async {
+    try {
+      final plain = await crypto.decryptString(blob.trim());
+      final j = jsonDecode(plain);
+      if (j is Map) return Map<String, dynamic>.from(j);
+    } catch (_) {}
+    return null;
+  }
+
+  /// Merges another snapshot: patients are matched by `uid` and the newer
+  /// `updated` timestamp wins. Local settings are kept. Returns added/changed.
+  List<int> mergeCloud(Map<String, dynamic> other) {
+    final others = jlist(other['patients'], Patient.fromJson);
+    final byUid = {for (final p in patients) p.uid: p};
+    var added = 0, changed = 0;
+    for (final op in others) {
+      if (op.uid.isEmpty) continue;
+      final ex = byUid[op.uid];
+      if (ex == null) {
+        patients.add(op);
+        byUid[op.uid] = op;
+        added++;
+      } else {
+        final a = DateTime.tryParse(ex.updated) ?? DateTime(2000);
+        final b = DateTime.tryParse(op.updated) ?? DateTime(2000);
+        if (b.isAfter(a)) {
+          final i = patients.indexOf(ex);
+          if (i >= 0) {
+            patients[i] = op;
+            changed++;
+          }
+        }
+      }
+    }
+    _ensureUids();
+    normalise();
+    if (added + changed > 0) touch();
+    return [added, changed];
   }
 
   /// Remove demo patients and records but keep medicines, tariff and settings.
