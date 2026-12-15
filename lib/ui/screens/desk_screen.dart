@@ -9,6 +9,7 @@ import '../../data/cloud_sync.dart';
 import '../../data/constants.dart';
 import '../../data/models.dart';
 import '../../data/reports.dart';
+import '../../data/version.dart';
 import '../../io/export.dart';
 import '../../print/paper.dart';
 import '../../print/print_service.dart';
@@ -778,7 +779,6 @@ class _SysPanelState extends State<SysPanel> with FormCtls<SysPanel> {
 
   @override
   Widget build(BuildContext context) {
-    const patches = [['v1', 'OPD core: patients, visits, prescriptions, billing'], ['v2', 'Maternity and LHV pack'], ['v3', 'Ward chart, drug directory, batch checks'], ['v4', 'Reports, appointments, labs, letters, day close']];
     final left = AppCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const H('Data and backup', info: 'backup'),
@@ -872,10 +872,17 @@ class _SysPanelState extends State<SysPanel> with FormCtls<SysPanel> {
             ),
         ],
         const VGap(18),
-        const H('Database patches', info: 'backup'),
-        for (final x in patches) LineItem(child: Row(children: [Expanded(child: Text.rich(TextSpan(children: [TextSpan(text: x[0], style: ts(w: w65)), TextSpan(text: '  ${x[1]}')]))), const St('Applied', kind: 'Billed')])),
+        const H('Version', info: 'backup'),
+        LineItem(
+          first: true,
+          child: Row(children: [
+            Expanded(child: Text.rich(TextSpan(children: [TextSpan(text: 'Clinic EMR', style: ts(w: w65)), TextSpan(text: '  v$kAppVersion')]))),
+            Pill('Latest', bg: C.accl, fg: C.acc),
+          ]),
+        ),
         const VGap(8),
-        const Hint('Patches only add to the database. A backup is kept before each upgrade.'),
+        Btn('Change log', sm: true, onTap: () => _showChangelog(context)),
+        const Hint('Updates apply automatically when you install a new version.'),
         const VGap(18),
         const H('Demo data'),
         Wrap(spacing: 10, runSpacing: 8, children: [
@@ -903,4 +910,38 @@ class _SysPanelState extends State<SysPanel> with FormCtls<SysPanel> {
     );
     return Cols.even([left, log], breakpoint: 760);
   }
+}
+
+Future<void> _showChangelog(BuildContext context) {
+  return showDialog<void>(
+    context: context,
+    builder: (ctx) => Dialog(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560, maxHeight: 600),
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Expanded(child: Text('Change log', style: ts(size: 16, w: w65))),
+              IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.of(ctx).pop()),
+            ]),
+            const VGap(6),
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  for (final e in kChangelog) ...[
+                    Text('v${e.version}', style: ts(size: 14, w: w65)),
+                    Text(e.date, style: ts(size: 12, color: C.mute)),
+                    const VGap(6),
+                    for (final n in e.notes) Padding(padding: const EdgeInsets.only(bottom: 4), child: Text('• $n', style: ts(size: 13, height: 1.4))),
+                    const VGap(12),
+                  ],
+                ]),
+              ),
+            ),
+          ]),
+        ),
+      ),
+    ),
+  );
 }
