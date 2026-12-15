@@ -19,15 +19,24 @@ class CryptoService {
   final AesGcm _algo = AesGcm.with256bits();
   SecretKey? _key;
   SecretKey? _sharedCache;
+  String _sharedSecret = kCloudSecret;
 
-  /// A key shared by every device in this clinic, derived from the sync secret
-  /// embedded at build time. This is what makes cloud backups decryptable on
-  /// the other devices. Null when no secret is configured (public build).
+  /// Sets the clinic-wide sync secret used to derive the shared data key.
+  /// Private builds start with the embedded secret; the web/public build gets it
+  /// from Settings, so the secret is never baked into a public bundle.
+  void setSharedSecret(String s) {
+    _sharedSecret = s.trim();
+    _sharedCache = null;
+  }
+
+  /// A key shared by every device in this clinic, derived from the sync secret.
+  /// This is what makes cloud backups decryptable on the other devices. Null
+  /// when no secret is configured.
   SecretKey? get _sharedKey {
-    if (kCloudSecret.isEmpty) return null;
+    if (_sharedSecret.isEmpty) return null;
     final c = _sharedCache;
     if (c != null) return c;
-    final digest = crypto_pkg.sha256.convert(utf8.encode('clinic-sync-key|$kCloudSecret'));
+    final digest = crypto_pkg.sha256.convert(utf8.encode('clinic-sync-key|$_sharedSecret'));
     final k = SecretKey(digest.bytes);
     _sharedCache = k;
     return k;

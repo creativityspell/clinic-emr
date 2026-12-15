@@ -164,9 +164,21 @@ class AuthController extends ChangeNotifier {
       accounts.add(_newDemoAccount());
       await _persist();
     }
+    // Private builds also get a dispenser account (reception role) for testing.
+    if (kPrivateBuild && !accounts.any((a) => a.username == 'dispenser')) {
+      accounts.add(_newDispenserAccount());
+      await _persist();
+    }
     ready = true;
     locked = true;
     notifyListeners();
+  }
+
+  Account _newDispenserAccount() {
+    final acc = Account(id: randomHex(8), name: 'Dispenser', username: 'dispenser', role: 'reception');
+    acc.setPassword('Dispenser@123', _hasher);
+    acc.setPin('1234', _hasher);
+    return acc;
   }
 
   Account _newDemoAccount() {
@@ -183,6 +195,7 @@ class AuthController extends ChangeNotifier {
       acc.setPin('1234', _hasher);
       accounts.add(acc);
       accounts.add(_newDemoAccount());
+      accounts.add(_newDispenserAccount());
     } else {
       // Public demo admin — safe to share in the repository.
       final acc = Account(id: randomHex(8), name: 'Clinic Admin', username: 'admin', role: 'doctor', admin: true, demo: true);

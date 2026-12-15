@@ -817,6 +817,7 @@ class _SysPanelState extends State<SysPanel> with FormCtls<SysPanel> {
         const VGap(8),
         BField(key: const ValueKey('cloud-secret'), value: app.cloudSecret, hint: 'Shared secret', onChanged: (v) {
           app.cloudSecret = v;
+          app.crypto.setSharedSecret(v);
           app.touch();
         }),
         CheckRow(value: app.cloudAuto, label: 'Auto-sync after changes', onChanged: (v) {

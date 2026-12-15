@@ -1512,6 +1512,7 @@ class AppState extends ChangeNotifier {
     };
     cloudUrl = js(j['cloudUrl']);
     cloudSecret = js(j['cloudSecret']);
+    crypto.setSharedSecret(cloudSecret);
     cloudAuto = jb(j['cloudAuto']);
     insAdmin = jb(j['insAdmin']);
     showSample = jb(j['showSample'], true);
@@ -1567,6 +1568,7 @@ class AppState extends ChangeNotifier {
     if (kCloudUrl.isNotEmpty && cloudUrl.isEmpty) {
       cloudUrl = kCloudUrl;
       cloudSecret = kCloudSecret;
+      crypto.setSharedSecret(cloudSecret);
     }
     if (kCloudUrl.isNotEmpty) cloudAuto = true; // keep devices in sync
   }
