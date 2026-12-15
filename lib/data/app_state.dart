@@ -14,6 +14,7 @@ import 'medicines.dart';
 import 'models.dart';
 import 'reports.dart';
 import 'seed.dart';
+import 'storage_factory.dart';
 import 'storage_service.dart';
 
 /// The one app-wide state object. Screens read it and call its methods.
@@ -214,7 +215,7 @@ class AppState extends ChangeNotifier {
   void Function(String msg)? onToast;
   Timer? _saveTimer;
   final CryptoService crypto = CryptoService();
-  late final StorageService storage = SqliteStorageService(crypto);
+  late final StorageService storage = makeStorage(crypto);
 
   // Save-state tracking (drives the header indicator).
   bool dirty = false;

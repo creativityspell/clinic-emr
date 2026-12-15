@@ -1,12 +1,11 @@
 // Reusable attachments UI: a picker button plus a grid of stored files with
 // image preview, full-screen viewer and delete. Used in patient profile and visit.
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 
 import '../data/app_state.dart';
 import '../data/attachments.dart';
 import '../data/models.dart';
+import 'file_image.dart';
 import 'widgets.dart';
 
 class AttachmentPanel extends StatefulWidget {
@@ -91,7 +90,7 @@ class _AttachmentPanelState extends State<AttachmentPanel> {
         if (!s.hasData) return Container(height: 92, width: double.infinity, color: C.soft, child: const Center(child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))));
         return ClipRRect(
           borderRadius: const BorderRadius.vertical(top: Radius.circular(10)),
-          child: Image.file(File(s.data!), height: 92, width: double.infinity, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(height: 92, width: double.infinity, color: C.soft, child: Center(child: Icon(Icons.broken_image_outlined, color: C.mute)))),
+          child: fileImage(s.data!, width: double.infinity, height: 92, fit: BoxFit.cover),
         );
       },
     );
@@ -141,7 +140,7 @@ class _AttachmentPanelState extends State<AttachmentPanel> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 960, maxHeight: 720),
             child: Stack(children: [
-              Positioned.fill(child: InteractiveViewer(child: Image.file(File(_viewing!), fit: BoxFit.contain))),
+              Positioned.fill(child: InteractiveViewer(child: fileImage(_viewing!, fit: BoxFit.contain))),
               Positioned(top: 8, right: 8, child: GestureDetector(onTap: () => setState(() => _viewing = null), child: Container(padding: const EdgeInsets.all(8), decoration: BoxDecoration(color: Colors.black54, shape: BoxShape.circle), child: Icon(Icons.close, color: Colors.white, size: 22)))),
             ]),
           ),

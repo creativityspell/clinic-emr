@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -33,10 +35,12 @@ class _EmrAppState extends State<EmrApp> with WidgetsBindingObserver {
     app.onAutoCloud = CloudSync.backup;
     auth.addListener(_syncRole);
     HardwareKeyboard.instance.addHandler(_onHardwareKey);
+    _startAutoSync();
   }
 
   @override
   void dispose() {
+    _syncTimer?.cancel();
     HardwareKeyboard.instance.removeHandler(_onHardwareKey);
     auth.removeListener(_syncRole);
     WidgetsBinding.instance.removeObserver(this);
@@ -64,6 +68,14 @@ class _EmrAppState extends State<EmrApp> with WidgetsBindingObserver {
   }
 
   bool _synced = false;
+  Timer? _syncTimer;
+
+  void _startAutoSync() {
+    _syncTimer?.cancel();
+    _syncTimer = Timer.periodic(const Duration(seconds: 45), (_) {
+      if (!auth.locked && !app.demoMode && app.cloudAuto) CloudSync.syncNow();
+    });
+  }
 
   /// Fix the app role to the signed-in account's role (and swap demo data in/out).
   void _syncRole() {

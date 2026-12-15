@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'dart:io';
-
 import '../../core/util.dart';
 import '../../data/app_state.dart';
 import '../../data/attachments.dart';
@@ -14,6 +12,7 @@ import '../../data/reports.dart';
 import '../../io/export.dart';
 import '../../print/paper.dart';
 import '../../print/print_service.dart';
+import '../file_image.dart';
 import '../widgets.dart';
 import 'reports_screen.dart';
 
@@ -532,7 +531,7 @@ class ClinicPanel extends StatelessWidget {
           Row(children: [
             FutureBuilder<String>(
               future: AttachmentStore.i.absPath(c.payQr),
-              builder: (ctx, s) => s.hasData ? ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.file(File(s.data!), width: 110, height: 110, fit: BoxFit.contain)) : const SizedBox(width: 110, height: 110),
+              builder: (ctx, s) => s.hasData ? ClipRRect(borderRadius: BorderRadius.circular(8), child: fileImage(s.data!, width: 110, height: 110)) : const SizedBox(width: 110, height: 110),
             ),
             const HGap(12),
             Wrap(spacing: 8, children: [

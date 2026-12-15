@@ -3,7 +3,6 @@
 // keystore (Windows DPAPI / Android Keystore) via flutter_secure_storage, so
 // the key never lives in the JSON blob or in shared_preferences.
 import 'dart:convert';
-import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -11,11 +10,28 @@ import 'package:crypto/crypto.dart' as crypto_pkg;
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import 'key_fallback_io.dart' if (dart.library.html) 'key_fallback_web.dart';
+import 'build_config.dart';
+
 class CryptoService {
   static const String _keyName = 'gp_clinic_emr_master_key_v1';
   final FlutterSecureStorage _store = const FlutterSecureStorage();
   final AesGcm _algo = AesGcm.with256bits();
   SecretKey? _key;
+  SecretKey? _sharedCache;
+
+  /// A key shared by every device in this clinic, derived from the sync secret
+  /// embedded at build time. This is what makes cloud backups decryptable on
+  /// the other devices. Null when no secret is configured (public build).
+  SecretKey? get _sharedKey {
+    if (kCloudSecret.isEmpty) return null;
+    final c = _sharedCache;
+    if (c != null) return c;
+    final digest = crypto_pkg.sha256.convert(utf8.encode('clinic-sync-key|$kCloudSecret'));
+    final k = SecretKey(digest.bytes);
+    _sharedCache = k;
+    return k;
+  }
 
   /// Whether a master key has already been created on this device.
   Future<bool> get hasKey async {
@@ -37,8 +53,7 @@ class CryptoService {
     }
     if (stored == null || stored.isEmpty) {
       try {
-        final f = await _fallbackKeyFile();
-        if (await f.exists()) stored = await f.readAsString();
+        stored = await readKeyFallback();
       } catch (_) {}
     }
     if (stored != null && stored.isNotEmpty) {
@@ -56,17 +71,11 @@ class CryptoService {
     } catch (_) {
       // Secure storage unavailable (e.g. sandboxed): keep the key in a private file.
       try {
-        await (await _fallbackKeyFile()).writeAsString(encoded);
+        await writeKeyFallback(encoded);
       } catch (_) {}
     }
     _key = fresh;
     return fresh;
-  }
-
-  Future<File> _fallbackKeyFile() async {
-    final d = Directory('${Directory.current.path}${Platform.pathSeparator}clinic_data');
-    await d.create(recursive: true);
-    return File('${d.path}${Platform.pathSeparator}master.key');
   }
 
   /// AES-GCM-encrypts [clearBytes] with [key]. Returns nonce|ciphertext|mac.
@@ -88,16 +97,27 @@ class CryptoService {
     return Uint8List.fromList(clear);
   }
 
-  /// AES-GCM-encrypts [clearBytes] with the device master key.
+  /// AES-GCM-encrypts [clearBytes] with the clinic key (shared across devices).
   Future<Uint8List> encryptBytes(List<int> clearBytes) async {
-    final key = await _masterKey;
+    final key = _sharedKey ?? await _masterKey;
     return encryptWith(key, clearBytes);
   }
 
-  /// Reverses [encryptBytes].
+  /// Reverses [encryptBytes]. Tries the shared key first, then this device's
+  /// original master key (so data written before the shared key still opens).
   Future<Uint8List> decryptBytes(List<int> encrypted) async {
-    final key = await _masterKey;
-    return decryptWith(key, encrypted);
+    final shared = _sharedKey;
+    if (shared != null) {
+      try {
+        return await decryptWith(shared, encrypted);
+      } catch (_) {}
+    }
+    try {
+      final key = await _masterKey;
+      return await decryptWith(key, encrypted);
+    } catch (_) {
+      throw const FormatException('Cannot decrypt on this device.');
+    }
   }
 
   /// Encrypts a UTF-8 string to a base64 string (safe to put in shared_preferences).
