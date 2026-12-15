@@ -1,0 +1,99 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:gp_clinic_emr/data/app_state.dart';
+import 'package:gp_clinic_emr/data/crypto.dart';
+import 'package:gp_clinic_emr/data/models.dart';
+
+void main() {
+  test('mergeCloud unions appointments, drugs and batches', () {
+    final a = AppState();
+    a.loadDemo();
+    app = a;
+    final beforeAppts = a.appts.length;
+    final beforeDrugs = a.drugs.length;
+    final beforeBatches = a.batches.length;
+    a.mergeCloud(<String, dynamic>{
+      'appts': [Appt(id: 99, date: '2026-12-20', time: '10:00', name: 'Walk-in', phone: '03001234567').toJson()],
+      'drugs': [Drug(id: 'd900', g: 'TestDrug', br: 'TestBrand', st: '500mg', price: 10, src: 'int').toJson()],
+      'batches': [Batch(id: 99, did: 'd900', no: 'B1', exp: '2027-01-01', qty: 10, cost: 5).toJson()],
+    });
+    expect(a.appts.length, beforeAppts + 1);
+    expect(a.drugs.length, beforeDrugs + 1);
+    expect(a.batches.length, beforeBatches + 1);
+    expect(a.drugs.last.id, 'd900');
+  });
+
+  test('merging the same snapshot twice does not duplicate records', () {
+    final a = AppState();
+    a.loadDemo();
+    app = a;
+    final incoming = <String, dynamic>{
+      'appts': [Appt(id: 99, date: '2026-12-20', time: '10:00', name: 'Walk-in', phone: '03001234567').toJson()],
+      'drugs': [Drug(id: 'd900', g: 'TestDrug', br: 'TestBrand', st: '500mg', price: 10, src: 'int').toJson()],
+    };
+    a.mergeCloud(incoming);
+    final appts = a.appts.length;
+    final drugs = a.drugs.length;
+    a.mergeCloud(incoming);
+    expect(a.appts.length, appts);
+    expect(a.drugs.length, drugs);
+  });
+
+  test('mergeCloud renumbers a colliding patient id and MR', () {
+    final a = AppState();
+    a.startFresh();
+    app = a;
+    a.patients.add(Patient(id: 1, uid: 'u-local', updated: '2026-12-15T00:00:00', mr: 'MR-1001', tok: 1, name: 'Local', bill: Bill.initial(0)));
+    final cloud = Patient(id: 1, uid: 'u-cloud', updated: '2026-12-15T00:00:00', mr: 'MR-1001', tok: 1, name: 'Cloud', bill: Bill.initial(0));
+    a.mergeCloud(<String, dynamic>{
+      'patients': [cloud.toJson()],
+    });
+    expect(a.patients.length, 2);
+    final c = a.patients.firstWhere((p) => p.uid == 'u-cloud');
+    expect(c.id, isNot(1));
+    expect(a.patients.where((p) => p.mr == 'MR-1001').length, 1);
+    expect(a.patients.where((p) => p.name == 'Cloud').length, 1);
+  });
+
+  test('preferCloud takes the cloud version of a conflicting record', () {
+    final a = AppState();
+    a.loadDemo();
+    app = a;
+    final key = a.appts.first;
+    final before = key.st;
+    final cloud = key.toJson();
+    cloud['st'] = 'Cancelled';
+    a.mergeCloud(<String, dynamic>{
+      'appts': [cloud],
+    }, preferCloud: true);
+    expect(a.appts.firstWhere((x) => x.date == key.date && x.time == key.time).st, 'Cancelled');
+    expect(before, isNot('Cancelled'));
+  });
+
+  test('two devices with the same shared secret can decrypt each other', () async {
+    final c1 = CryptoService()..setSharedSecret('same-secret');
+    final c2 = CryptoService()..setSharedSecret('same-secret');
+    final enc = await c1.encryptString('hello clinic');
+    expect(await c2.decryptString(enc), 'hello clinic');
+    final wrong = CryptoService()..setSharedSecret('other-secret');
+    await expectLater(() async => wrong.decryptString(enc), throwsA(anything));
+  });
+
+  test('a patient saved on one device appears on the other via encrypted sync', () async {
+    final a = AppState();
+    a.startFresh();
+    app = a;
+    a.patients.add(Patient(id: 1, uid: 'u1', updated: '2026-12-15T00:00:00', mr: 'MR-1001', tok: 1, name: 'Ayesha', bill: Bill.initial(0)));
+    final c1 = CryptoService()..setSharedSecret('sync-secret');
+    final c2 = CryptoService()..setSharedSecret('sync-secret');
+    final blob = await c1.encryptString(jsonEncode(a.toJson()));
+    final plain = await c2.decryptString(blob);
+    final b = AppState();
+    b.startFresh();
+    app = b;
+    b.mergeCloud(jsonDecode(plain) as Map<String, dynamic>);
+    expect(b.patients.any((p) => p.name == 'Ayesha'), isTrue);
+  });
+}

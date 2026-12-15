@@ -406,6 +406,25 @@ class AuthController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Adds accounts synced from another device (matched by username). Existing
+  /// accounts are never overwritten, so a device's own passwords stay intact.
+  Future<int> importAccounts(List<Account> incoming) async {
+    final names = accounts.map((a) => a.username.toLowerCase()).toSet();
+    var added = 0;
+    for (final a in incoming) {
+      final u = a.username.toLowerCase();
+      if (u.isEmpty || names.contains(u)) continue;
+      accounts.add(a);
+      names.add(u);
+      added++;
+    }
+    if (added > 0) {
+      await _persist();
+      notifyListeners();
+    }
+    return added;
+  }
+
   // ------------------------------------------------------------ persistence
   Future<void> _persist() async {
     try {

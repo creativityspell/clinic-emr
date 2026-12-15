@@ -2,8 +2,11 @@
 //
 // What it does:
 //   PUT  /backup  → stores the encrypted blob in R2
-//   GET  /backup  → returns it (for restore)
+//   GET  /backup  → returns it (for restore/sync)
 //   POST /sms     → sends via Twilio (WhatsApp first, SMS fallback)
+//
+// CORS is open (auth is the x-secret header) so the GitHub-Pages web build and
+// the desktop/mobile apps can all reach it.
 //
 // Bindings / secrets (Cloudflare dashboard → Worker → Settings → Variables):
 //   SECRET          shared secret (the app sends it as x-secret)
@@ -13,15 +16,27 @@
 //   TWILIO_SMS_FROM e.g. +12025550123
 //   TWILIO_WA_FROM  e.g. whatsapp:+14155238886  (optional; enables WhatsApp-first)
 
+const CORS = {
+  'access-control-allow-origin': '*',
+  'access-control-allow-methods': 'GET, PUT, POST, OPTIONS',
+  'access-control-allow-headers': 'content-type, x-secret',
+  'access-control-max-age': '86400',
+};
+
 export default {
   async fetch(request, env) {
+    if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
+
     const url = new URL(request.url);
     const secret = request.headers.get('x-secret') || '';
     if (env.SECRET && secret !== env.SECRET) return json({ error: 'unauthorized' }, 401);
 
     if (url.pathname === '/backup' && request.method === 'PUT') {
       if (!env.BUCKET) return json({ error: 'no BUCKET bound' }, 500);
-      await env.BUCKET.put('clinic_state.enc', await request.text());
+      const body = await request.text();
+      // Guard against an empty/partial write wiping the only cloud copy.
+      if (!body || body.length < 2) return json({ error: 'empty body' }, 400);
+      await env.BUCKET.put('clinic_state.enc', body);
       return json({ ok: true });
     }
 
@@ -29,7 +44,9 @@ export default {
       if (!env.BUCKET) return json({ error: 'no BUCKET bound' }, 500);
       const obj = await env.BUCKET.get('clinic_state.enc');
       if (!obj) return json({ error: 'not found' }, 404);
-      return new Response(await obj.text(), { headers: { 'content-type': 'text/plain' } });
+      return new Response(await obj.text(), {
+        headers: { 'content-type': 'text/plain', 'cache-control': 'no-store', ...CORS },
+      });
     }
 
     if (url.pathname === '/sms' && request.method === 'POST') {
@@ -73,5 +90,5 @@ async function twilio(env, from, to, body) {
 }
 
 function json(o, status = 200) {
-  return new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } });
+  return new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', ...CORS } });
 }

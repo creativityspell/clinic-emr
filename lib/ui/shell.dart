@@ -31,7 +31,7 @@ class Shell extends StatelessWidget {
             child: SingleChildScrollView(
               key: PageStorageKey('scroll-${app.screen}'),
               padding: EdgeInsets.fromLTRB(narrow ? 14 : 32, narrow ? 16 : 26, narrow ? 14 : 32, 60),
-              child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 1100), child: buildScreen(ctx, app.screen))),
+              child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 1100), child: KeyedSubtree(key: ValueKey('${app.screen}-${app.dataRev}'), child: buildScreen(ctx, app.screen)))),
             ),
           );
           if (narrow) {

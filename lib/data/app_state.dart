@@ -222,6 +222,9 @@ class AppState extends ChangeNotifier {
   String savedAt = '';
   String cloudAt = '';
   double zoom = 1.0;
+  /// Bumped whenever the whole dataset is replaced or merged, so screens that
+  /// were showing an old record remount and show the new data.
+  int dataRev = 0;
   bool _cloudBusy = false;
   Future<void> Function()? onAutoCloud;
 
@@ -256,6 +259,8 @@ class AppState extends ChangeNotifier {
   }
 
   void quiet() {
+    final cp = curPatient;
+    if (cp != null) cp.updated = DateTime.now().toIso8601String();
     dirty = true;
     _scheduleSave();
   }
@@ -830,7 +835,7 @@ class AppState extends ChangeNotifier {
     while (drugById('d$n') != null) {
       n++;
     }
-    return 'd$n';
+    return 'd${n}_${randomHex(3)}';
   }
 
   void centralAdd(CentralDrug c) {
@@ -1465,6 +1470,7 @@ class AppState extends ChangeNotifier {
       };
 
   void loadJson(Map<String, dynamic> j) {
+    dataRev++;
     patients = jlist(j['patients'], Patient.fromJson);
     _ensureUids();
     drugs = jlist(j['drugs'], Drug.fromJson);
@@ -1574,6 +1580,7 @@ class AppState extends ChangeNotifier {
   }
 
   void loadDemo() {
+    dataRev++;
     seedInto(this);
     _ensureUids();
     normalise();
@@ -1599,14 +1606,75 @@ class AppState extends ChangeNotifier {
 
   /// Merges another snapshot: patients are matched by `uid` and the newer
   /// `updated` timestamp wins. Local settings are kept. Returns added/changed.
-  List<int> mergeCloud(Map<String, dynamic> other) {
-    final others = jlist(other['patients'], Patient.fromJson);
+  /// Merges a list of records keyed by a stable natural key. When [preferCloud]
+  /// is true (the cloud copy is newer as a whole) conflicting records come from
+  /// the cloud, otherwise the local version is kept.
+  ({List<T> list, int added, int changed}) _mergeList<T>(
+    List<T> local,
+    List<T> incoming,
+    Map<String, dynamic> Function(T) toJson,
+    String Function(Map<String, dynamic>) key,
+    bool preferCloud,
+  ) {
+    final out = <T>[...local];
+    final idx = <String, int>{};
+    for (var i = 0; i < out.length; i++) {
+      final k = key(toJson(out[i]));
+      if (k.isNotEmpty) idx[k] = i;
+    }
+    var added = 0, changed = 0;
+    for (final x in incoming) {
+      final k = key(toJson(x));
+      if (k.isEmpty) continue;
+      final i = idx[k];
+      if (i == null) {
+        idx[k] = out.length;
+        out.add(x);
+        added++;
+      } else if (preferCloud) {
+        out[i] = x;
+        changed++;
+      }
+    }
+    return (list: out, added: added, changed: changed);
+  }
+
+  /// Merges another snapshot into this one.
+  ///  - Patients are matched by `uid`; the newer `updated` wins. Incoming ids/MR
+  ///    numbers that collide with an existing patient are re-numbered so records
+  ///    from two devices never point at the wrong person.
+  ///  - Appointments, admissions, drugs, batches, purchases, ops, expenses, saved
+  ///    reports and the audit log are merged by natural key (union); when the
+  ///    cloud copy is newer as a whole, its version of a conflicting record is
+  ///    taken.
+  List<int> mergeCloud(Map<String, dynamic> other, {bool preferCloud = false}) {
+    final incomingPatients = jlist(other['patients'], Patient.fromJson);
     final byUid = {for (final p in patients) p.uid: p};
     var added = 0, changed = 0;
-    for (final op in others) {
+    var maxId = patients.fold<int>(0, (m, p) => p.id > m ? p.id : m);
+    final idMap = <int, int>{};
+
+    for (final op in incomingPatients) {
       if (op.uid.isEmpty) continue;
       final ex = byUid[op.uid];
       if (ex == null) {
+        // A different person already uses this id on this device — re-number.
+        if (patients.any((p) => p.id == op.id) || idMap.containsKey(op.id)) {
+          final nid = ++maxId;
+          idMap[op.id] = nid;
+          op.id = nid;
+        } else if (op.id > maxId) {
+          maxId = op.id;
+        }
+        // Avoid duplicate MR numbers across devices.
+        if (op.mr.isNotEmpty && patients.any((p) => p.mr == op.mr)) {
+          var n = nextMR;
+          while (patients.any((p) => p.mr == 'MR-$n')) {
+            n++;
+          }
+          op.mr = 'MR-$n';
+          nextMR = n + 1;
+        }
         patients.add(op);
         byUid[op.uid] = op;
         added++;
@@ -1614,17 +1682,79 @@ class AppState extends ChangeNotifier {
         final a = DateTime.tryParse(ex.updated) ?? DateTime(2000);
         final b = DateTime.tryParse(op.updated) ?? DateTime(2000);
         if (b.isAfter(a)) {
+          // Keep this device's id/MR so local references stay valid.
+          op.id = ex.id;
+          if (ex.mr.isNotEmpty) op.mr = ex.mr;
           final i = patients.indexOf(ex);
           if (i >= 0) {
             patients[i] = op;
+            byUid[op.uid] = op;
             changed++;
           }
         }
       }
     }
-    _ensureUids();
-    normalise();
-    if (added + changed > 0) touch();
+    if (maxId >= nextPid) nextPid = maxId + 1;
+
+    // Appointments (remap patient ids of incoming walk-ins).
+    final inAppts = jlist(other['appts'], Appt.fromJson);
+    for (final a in inAppts) {
+      if (idMap.containsKey(a.pid)) a.pid = idMap[a.pid]!;
+    }
+    final ma = _mergeList<Appt>(appts, inAppts, (x) => x.toJson(), (j) => '${j['date']}|${j['time']}|${j['pid']}|${j['phone']}|${j['name']}', preferCloud);
+    appts = ma.list;
+    added += ma.added;
+    changed += ma.changed;
+
+    // Admissions.
+    final inAdms = jlist(other['adms'], Admission.fromJson);
+    for (final a in inAdms) {
+      if (idMap.containsKey(a.pid)) a.pid = idMap[a.pid]!;
+    }
+    final mad = _mergeList<Admission>(adms, inAdms, (x) => x.toJson(), (j) => '${j['pid']}|${j['date']}|${j['at']}', preferCloud);
+    adms = mad.list;
+    added += mad.added;
+    changed += mad.changed;
+
+    // Dispensary: drugs by id, batches by drug+batch no+expiry, purchases by content.
+    final mdrug = _mergeList<Drug>(drugs, jlist(other['drugs'], Drug.fromJson), (x) => x.toJson(), (j) => '${j['id']}', preferCloud);
+    drugs = mdrug.list;
+    added += mdrug.added;
+    changed += mdrug.changed;
+    final mb = _mergeList<Batch>(batches, jlist(other['batches'], Batch.fromJson), (x) => x.toJson(), (j) => '${j['did']}|${j['no']}|${j['exp']}', preferCloud);
+    batches = mb.list;
+    added += mb.added;
+    changed += mb.changed;
+    final mp = _mergeList<Purchase>(purchases, jlist(other['purchases'], Purchase.fromJson), (x) => x.toJson(), (j) => '${j['did']}|${j['date']}|${j['supplier']}|${j['qty']}|${j['unit']}', preferCloud);
+    purchases = mp.list;
+    added += mp.added;
+    changed += mp.changed;
+
+    // Other records.
+    final mo = _mergeList<Op>(ops, jlist(other['ops'], Op.fromJson), (x) => x.toJson(), (j) => '${j['pn']}|${j['pr']}|${j['su']}|${j['an']}', preferCloud);
+    ops = mo.list;
+    added += mo.added;
+    changed += mo.changed;
+    final me = _mergeList<Expense>(expenses, jlist(other['expenses'], Expense.fromJson), (x) => x.toJson(), (j) => '${j['t']}|${j['d']}|${j['a']}', preferCloud);
+    expenses = me.list;
+    added += me.added;
+    changed += me.changed;
+    final ms = _mergeList<SavedReport>(saved, jlist(other['saved'], SavedReport.fromJson), (x) => x.toJson(), (j) => '${j['n']}', preferCloud);
+    saved = ms.list;
+    added += ms.added;
+    changed += ms.changed;
+
+    // Audit log: union of entries.
+    final have = audit.toSet();
+    for (final e in jls(other['audit'])) {
+      if (e.isNotEmpty && have.add(e)) added++;
+    }
+    if (added > 0 || changed > 0) {
+      _ensureUids();
+      normalise();
+      dataRev++;
+      touch();
+    }
     return [added, changed];
   }
 
@@ -1741,6 +1871,7 @@ class AppState extends ChangeNotifier {
   }
 
   void _clearData() {
+    dataRev++;
     patients = [];
     appts = [];
     adms = [];
