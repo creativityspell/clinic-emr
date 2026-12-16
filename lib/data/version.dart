@@ -1,6 +1,6 @@
 // App versioning and changelog. Bump [kAppVersion] on every release and add an
 // entry to [kChangelog] (newest first).
-const String kAppVersion = '1.0';
+const String kAppVersion = '1.1';
 
 class ChangeLogEntry {
   final String version;
@@ -10,6 +10,12 @@ class ChangeLogEntry {
 }
 
 const List<ChangeLogEntry> kChangelog = [
+  ChangeLogEntry('1.1', '2026-12-16', [
+    'Wiping the clinic also replaces the cloud backup, so the old records are not synced back.',
+    'MR numbers stay unique when records arrive from another device.',
+    'ICD-10 picker opens a 4th digit for the common GP diagnoses.',
+    'Each print (prescription, bill, letter, ward) keeps its own paper size and components.',
+  ]),
   ChangeLogEntry('1.0', '2026-12-15', [
     'First stable release (v1.0) of Clinic EMR.',
     'Cross-device sync: shared key, per-record merge (uid + timestamp), auto-sync every 45 s.',

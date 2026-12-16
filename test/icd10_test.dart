@@ -7,7 +7,10 @@ void main() {
     expect(kIcdChapters, isNotEmpty);
     expect(kIcdAllCodes, isNotEmpty);
     expect(kIcdAllCodes.any((c) => c.code == 'J02.0' && c.title.contains('Streptococcal')), isTrue);
-    expect(kIcdAllCodes.any((c) => c.code == 'E11' && c.title.contains('diabetes')), isTrue);
+    expect(kIcdAllCodes.any((c) => c.code == 'J03.0' && c.title.contains('Streptococcal')), isTrue);
+    expect(kIcdAllCodes.any((c) => c.code == 'M54.2' && c.title.contains('Cervicalgia')), isTrue);
+    final tonsil = kIcdChapters.expand((ch) => ch.codes).firstWhere((c) => c.code == 'J03');
+    expect(tonsil.children.map((c) => c.code), containsAll(['J03.0', 'J03.9']));
   });
 
   test('codes are unique', () {

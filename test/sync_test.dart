@@ -96,4 +96,74 @@ void main() {
     b.mergeCloud(jsonDecode(plain) as Map<String, dynamic>);
     expect(b.patients.any((p) => p.name == 'Ayesha'), isTrue);
   });
+
+  test('an older cloud snapshot does not restore a wiped clinic', () {
+    final a = AppState();
+    a.loadDemo();
+    app = a;
+    final old = a.toJson();
+    final drugs = a.drugs.length;
+    expect(drugs, greaterThan(0));
+    a.patients = [];
+    a.appts = [];
+    a.drugs = [];
+    a.batches = [];
+    a.nextMR = 1001;
+    a.wipedAt = '2026-12-16T10:00:00.000Z';
+    a.savedAt = '2026-12-16T10:00:01.000Z';
+    a.mergeCloud(old, snapshotAt: '2026-12-16T09:00:00.000Z');
+    expect(a.patients, isEmpty);
+    expect(a.drugs, isEmpty);
+    expect(a.appts, isEmpty);
+    expect(a.nextMR, 1001);
+  });
+
+  test('a newer cloud wipe clears this device', () {
+    final a = AppState();
+    a.loadDemo();
+    app = a;
+    expect(a.patients, isNotEmpty);
+    a.mergeCloud(<String, dynamic>{
+      'wipedAt': '2026-12-16T12:00:00.000Z',
+      'savedAt': '2026-12-16T12:00:01.000Z',
+      'patients': <dynamic>[],
+      'drugs': <dynamic>[],
+      'appts': <dynamic>[],
+    }, snapshotAt: '2026-12-16T12:00:01.000Z');
+    expect(a.patients, isEmpty);
+    expect(a.drugs, isEmpty);
+    expect(a.wipedAt, '2026-12-16T12:00:00.000Z');
+    expect(a.nextMR, 1001);
+  });
+
+  test('a patient created after the wipe is kept and MR numbers stay unique', () {
+    final a = AppState();
+    a.startFresh();
+    app = a;
+    a.wipedAt = '2026-12-16T10:00:00.000Z';
+    a.nextMR = 1001;
+    final old = Patient(id: 1, uid: 'old', updated: '2026-12-15T08:00:00.000Z', mr: 'MR-1001', tok: 1, name: 'Old', bill: Bill.initial(0));
+    final born = Patient(id: 2, uid: 'new', updated: '2026-12-16T11:00:00.000Z', mr: 'MR-1001', tok: 1, name: 'New', bill: Bill.initial(0));
+    a.mergeCloud(<String, dynamic>{
+      'wipedAt': '2026-12-16T10:00:00.000Z',
+      'savedAt': '2026-12-16T11:00:00.000Z',
+      'patients': [old.toJson(), born.toJson()],
+    });
+    expect(a.patients.map((p) => p.uid).toList(), ['new']);
+    expect(a.patients.single.mr, 'MR-1001');
+    expect(a.nextMR, 1002);
+  });
+
+  test('duplicate MR numbers are renumbered', () {
+    final a = AppState();
+    a.startFresh();
+    app = a;
+    a.patients.add(Patient(id: 1, uid: 'a', updated: '2026-12-16T11:00:00.000Z', mr: 'MR-1001', tok: 1, name: 'A', bill: Bill.initial(0)));
+    a.patients.add(Patient(id: 2, uid: 'b', updated: '2026-12-16T11:00:00.000Z', mr: 'MR-1001', tok: 2, name: 'B', bill: Bill.initial(0)));
+    a.nextMR = 1001;
+    a.mergeCloud(<String, dynamic>{'patients': <dynamic>[]});
+    final mrs = a.patients.map((p) => p.mr).toSet();
+    expect(mrs.length, 2);
+    expect(a.nextMR, greaterThan(1001));
+  });
 }

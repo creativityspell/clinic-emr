@@ -142,6 +142,14 @@ class AppState extends ChangeNotifier {
   };
   /// Named print presets: name → component flags. Saved from the print preview.
   Map<String, Map<String, bool>> printPresets = {};
+  /// Per-print-location component defaults (prescription, bill, letter, …).
+  Map<String, Map<String, bool>> printLoc = {};
+  /// Set while a document is being built so each location uses its own components.
+  final List<String> _printStack = [];
+  /// Bumped on wipe so an in-flight sync uploads the wiped clinic, not the old one.
+  int syncGen = 0;
+  /// When set, cloud snapshots saved before this moment are not merged back in.
+  String wipedAt = '';
 
   // ------------------------------------------------------------- SMS content
   /// What to include when texting a prescription/reminder (see sms_content.dart).
@@ -1078,6 +1086,63 @@ class AppState extends ChangeNotifier {
   }
 
   // ------------------------------------------------------------- print presets
+  static const List<String> kPrintKeys = ['clinic', 'doctor', 'pmdc', 'phc', 'ntn', 'address', 'patient', 'mr', 'age', 'sex', 'allergies', 'vitals', 'dx', 'signature', 'qr', 'letterRx', 'letterDx'];
+  static const List<String> kPrintLocations = ['rx', 'bill', 'slip', 'letter', 'ward', 'discharge', 'day'];
+
+  Map<String, bool> _freshPrintComp() => {
+        for (final k in kPrintKeys) k: k != 'letterRx' && k != 'letterDx',
+      };
+
+  Map<String, bool> _normalizePrintComp(Map<String, bool> raw) => {
+        for (final k in kPrintKeys) k: raw.containsKey(k) ? raw[k] != false : (k != 'letterRx' && k != 'letterDx'),
+      };
+
+  /// Gives every print location its own copy of the current components, once.
+  void seedPrintLocations() {
+    if (printLoc.isNotEmpty) return;
+    final base = _normalizePrintComp(printComp);
+    for (final loc in kPrintLocations) {
+      printLoc[loc] = Map<String, bool>.from(base);
+    }
+  }
+
+  /// Paper size saved for this print location (prescription, bill, ward, letter).
+  String paperFor(String loc) {
+    final own = pdef[loc] ?? '';
+    if (own == 'thermal' || own == '58' || own == 'a4') return own;
+    if (loc == 'slip') return paperFor('rx');
+    if (loc == 'discharge') {
+      final ward = pdef['ward'] ?? '';
+      if (ward == 'thermal' || ward == '58' || ward == 'a4') return ward;
+    }
+    if (loc == 'letter' || loc == 'day' || loc == 'ward') return 'a4';
+    return 'thermal';
+  }
+
+  void applyPrintLocation(String loc) {
+    seedPrintLocations();
+    printComp = _normalizePrintComp(printLoc[loc] ?? _freshPrintComp());
+  }
+
+  void rememberPrintLocation(String loc) {
+    printLoc[loc] = _normalizePrintComp(printComp);
+  }
+
+  void beginPrint(String loc) => _printStack.add(loc);
+
+  void endPrint() {
+    if (_printStack.isNotEmpty) _printStack.removeLast();
+  }
+
+  /// Whether a component is printed for the location currently being built.
+  bool printOn(String k) {
+    final loc = _printStack.isNotEmpty ? _printStack.last : '';
+    final raw = loc.isNotEmpty ? printLoc[loc] : null;
+    final m = raw ?? printComp;
+    if (m.containsKey(k)) return m[k] != false;
+    return k != 'letterRx' && k != 'letterDx';
+  }
+
   void savePrintPreset(String name) {
     final n = name.trim();
     if (n.isEmpty) return;
@@ -1448,6 +1513,9 @@ class AppState extends ChangeNotifier {
         'pdef': pdef,
         'printComp': printComp,
         'printPresets': printPresets,
+        'printLoc': printLoc,
+        'wipedAt': wipedAt,
+        'savedAt': savedAt,
         'smsComp': smsComp,
         'smsPresets': smsPresets,
         'cloudUrl': cloudUrl,
@@ -1501,12 +1569,29 @@ class AppState extends ChangeNotifier {
     lhvMode = js(j['lhvMode'], 'protocol');
     ready = {for (final e in jmap(j['ready']).entries) e.key: e.value == true};
     final pd = jmap(j['pdef']);
-    pdef = {'rx': js(pd['rx'], 'thermal'), 'bill': js(pd['bill'], 'thermal'), 'ward': js(pd['ward'], 'a4'), 'after': js(pd['after'], 'both')};
-    final pc = jmap(j['printComp']);
-    printComp = {
-      for (final k in ['clinic', 'doctor', 'pmdc', 'phc', 'ntn', 'address', 'patient', 'mr', 'age', 'sex', 'allergies', 'vitals', 'dx', 'signature', 'qr', 'letterRx', 'letterDx'])
-        k: pc.containsKey(k) ? (pc[k] == true) : (k == 'letterRx' || k == 'letterDx' ? false : true)
+    pdef = {
+      'rx': js(pd['rx'], 'thermal'),
+      'bill': js(pd['bill'], 'thermal'),
+      'ward': js(pd['ward'], 'a4'),
+      'letter': js(pd['letter'], 'a4'),
+      'after': js(pd['after'], 'both'),
     };
+    final pc = jmap(j['printComp']);
+    printComp = _normalizePrintComp({
+      for (final k in kPrintKeys)
+        if (pc.containsKey(k)) k: pc[k] == true,
+    });
+    printPresets = {
+      for (final e in jmap(j['printPresets']).entries)
+        if (e.value is Map) e.key: _normalizePrintComp({for (final c in jmap(e.value).entries) c.key: c.value == true})
+    };
+    printLoc = {
+      for (final e in jmap(j['printLoc']).entries)
+        if (e.value is Map) e.key: _normalizePrintComp({for (final c in jmap(e.value).entries) c.key: c.value == true})
+    };
+    wipedAt = js(j['wipedAt']);
+    final storedSaved = js(j['savedAt']);
+    if (storedSaved.isNotEmpty) savedAt = storedSaved;
     final sc = jmap(j['smsComp']);
     smsComp = {
       for (final k in ['greeting', 'clinic', 'doctor', 'pmdc', 'phc', 'patient', 'dx', 'rx', 'dose', 'follow', 'fee', 'contact'])
@@ -1551,6 +1636,7 @@ class AppState extends ChangeNotifier {
     for (final b in batches) {
       if (b.id > bid) bid = b.id;
     }
+    _repairMrNumbers();
     restockAll();
     normalise();
   }
@@ -1565,6 +1651,7 @@ class AppState extends ChangeNotifier {
       loadDemo(); // public build starts with sample data
     }
     _applyBuildDefaults();
+    seedPrintLocations();
     ready0 = true;
     await saveNow();
   }
@@ -1647,7 +1734,106 @@ class AppState extends ChangeNotifier {
   ///    reports and the audit log are merged by natural key (union); when the
   ///    cloud copy is newer as a whole, its version of a conflicting record is
   ///    taken.
-  List<int> mergeCloud(Map<String, dynamic> other, {bool preferCloud = false}) {
+  /// True when [iso] is missing or earlier than [cutoff]. Undated records count
+  /// as pre-wipe so a wiped clinic does not pick them back up.
+  bool _before(String iso, String cutoff) {
+    final c = DateTime.tryParse(cutoff);
+    if (c == null) return false;
+    final t = DateTime.tryParse(iso);
+    if (t == null) return true;
+    return t.isBefore(c);
+  }
+
+  /// A snapshot that does not know about this wipe, and was saved before it,
+  /// must not be merged. The upload clock is ignored: a stale upload can receive
+  /// a new timestamp and would otherwise restore the wiped clinic.
+  bool _snapshotPredatesWipe(Map<String, dynamic> other, String snapshotAt) {
+    if (wipedAt.isEmpty) return false;
+    final incomingWiped = js(other['wipedAt']);
+    if (incomingWiped.isNotEmpty && !_before(incomingWiped, wipedAt)) return false;
+    final saved = js(other['savedAt']);
+    // A save from after the wipe can carry records created since.
+    if (saved.isNotEmpty && !_before(saved, wipedAt)) return false;
+    // No clocks in the payload: this is the previous backup. A newer upload
+    // time (snapshotAt) must not bring it back.
+    return snapshotAt.isEmpty || saved.isEmpty || _before(saved, wipedAt);
+  }
+
+  /// Drop clinical records from before [at] and adopt that wipe on this device.
+  void _adoptWipe(String at) {
+    if (wipedAt.isNotEmpty && !_before(wipedAt, at)) return;
+    patients.removeWhere((p) => _before(p.updated, at));
+    appts.clear();
+    adms.clear();
+    ops.clear();
+    expenses.clear();
+    arch.clear();
+    audit.clear();
+    saved.clear();
+    drugs.clear();
+    batches.clear();
+    purchases.clear();
+    dayClosed = null;
+    beds = [Bed(1), Bed(2)];
+    if (patients.isEmpty) {
+      nextMR = 1001;
+      nextTok = 1;
+      tokDate = '';
+      nextPid = 1;
+      nextAppt = 1;
+      nextAdm = 1;
+      rcpt = 1;
+      bid = 0;
+    }
+    showSample = false;
+    cur = null;
+    edit = null;
+    wv = null;
+    mg = null;
+    wipedAt = at;
+  }
+
+  /// Keep MR numbers unique and the counter ahead of every patient.
+  bool _repairMrNumbers() {
+    final seen = <String>{};
+    var n = nextMR < 1001 ? 1001 : nextMR;
+    var changed = false;
+    for (final p in patients) {
+      final mr = p.mr.trim();
+      final match = RegExp(r'^MR-(\d+)$').firstMatch(mr);
+      final duplicate = mr.isEmpty || !seen.add(mr);
+      if (!duplicate) {
+        if (match != null) {
+          final v = int.tryParse(match.group(1)!) ?? 0;
+          if (v >= n) n = v + 1;
+        }
+        continue;
+      }
+      while (seen.contains('MR-$n')) {
+        n++;
+      }
+      p.mr = 'MR-$n';
+      seen.add(p.mr);
+      n++;
+      changed = true;
+    }
+    if (n != nextMR) changed = true;
+    nextMR = n;
+    return changed;
+  }
+
+  List<int> mergeCloud(Map<String, dynamic> other, {bool preferCloud = false, String snapshotAt = ''}) {
+    final incomingWiped = js(other['wipedAt']);
+    final adopted = incomingWiped.isNotEmpty && (wipedAt.isEmpty || _before(wipedAt, incomingWiped));
+    if (adopted) _adoptWipe(incomingWiped);
+    if (_snapshotPredatesWipe(other, snapshotAt)) {
+      final repaired = _repairMrNumbers();
+      if (adopted || repaired) {
+        dataRev++;
+        touch();
+      }
+      return [adopted ? 1 : 0, 0];
+    }
     final incomingPatients = jlist(other['patients'], Patient.fromJson);
     final byUid = {for (final p in patients) p.uid: p};
     var added = 0, changed = 0;
@@ -1656,6 +1842,7 @@ class AppState extends ChangeNotifier {
 
     for (final op in incomingPatients) {
       if (op.uid.isEmpty) continue;
+      if (wipedAt.isNotEmpty && _before(op.updated, wipedAt)) continue;
       final ex = byUid[op.uid];
       if (ex == null) {
         // A different person already uses this id on this device — re-number.
@@ -1695,6 +1882,20 @@ class AppState extends ChangeNotifier {
       }
     }
     if (maxId >= nextPid) nextPid = maxId + 1;
+
+    // Lists from a snapshot that does not carry this wipe are the old clinic.
+    // Patients created after the wipe were already kept above.
+    final trustLists = wipedAt.isEmpty || (incomingWiped.isNotEmpty && !_before(incomingWiped, wipedAt));
+    if (!trustLists) {
+      final repaired = _repairMrNumbers();
+      if (added > 0 || changed > 0 || adopted || repaired) {
+        _ensureUids();
+        normalise();
+        dataRev++;
+        touch();
+      }
+      return [added, changed];
+    }
 
     // Appointments (remap patient ids of incoming walk-ins).
     final inAppts = jlist(other['appts'], Appt.fromJson);
@@ -1749,7 +1950,8 @@ class AppState extends ChangeNotifier {
     for (final e in jls(other['audit'])) {
       if (e.isNotEmpty && have.add(e)) added++;
     }
-    if (added > 0 || changed > 0) {
+    final repaired = _repairMrNumbers();
+    if (added > 0 || changed > 0 || adopted || repaired) {
       _ensureUids();
       normalise();
       dataRev++;
@@ -1790,6 +1992,9 @@ class AppState extends ChangeNotifier {
   /// Wipe everything: patients, records, AND the dispensary catalogue/stock.
   /// Keeps the clinic profile, tariff, accounts and print/sms settings.
   Future<void> wipeAll() async {
+    syncGen++;
+    _cloudBusy = true;
+    wipedAt = DateTime.now().toUtc().toIso8601String();
     patients = [];
     appts = [];
     adms = [];
@@ -1810,6 +2015,7 @@ class AppState extends ChangeNotifier {
     nextAppt = 1;
     nextAdm = 1;
     rcpt = 1;
+    bid = 0;
     showSample = false;
     cur = null;
     edit = null;
@@ -1817,7 +2023,16 @@ class AppState extends ChangeNotifier {
     mg = null;
     addAudit('All clinic data wiped');
     touch();
-    await saveNow();
+    try {
+      await saveNow();
+      // Replace the cloud backup with this empty clinic. A later sync must not
+      // merge the previous backup back in.
+      if (cloudAuto && cloudUrl.isNotEmpty && onAutoCloud != null) {
+        await onAutoCloud!();
+      }
+    } finally {
+      _cloudBusy = false;
+    }
     toast('All clinic data wiped — you can start fresh');
   }
 
@@ -1834,9 +2049,9 @@ class AppState extends ChangeNotifier {
 
   Future<void> saveNow() async {
     if (demoMode) return; // demo changes are never persisted
+    savedAt = DateTime.now().toIso8601String();
     await storage.save(toJson());
     dirty = false;
-    savedAt = DateTime.now().toIso8601String();
     notifyListeners();
     // Automatic cloud backup (at most once every 30 s).
     if (cloudAuto && cloudUrl.isNotEmpty && onAutoCloud != null && !_cloudBusy) {

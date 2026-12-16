@@ -315,7 +315,7 @@ class _DayPanelState extends State<DayPanel> with FormCtls<DayPanel> {
         const VGap(12),
         Wrap(spacing: 10, runSpacing: 8, children: [
           Btn('Close the day', pri: true, onTap: () => app.dayClose(counted ?? 0)),
-          Btn('Print summary', onTap: () => showPaper(context, (th) => dayPaper(th))),
+          Btn('Print summary', onTap: () => showPaper(context, (th) => dayPaper(th), loc: 'day')),
         ]),
         if (closedToday) ...[const VGap(8), Hint('Closed at ${dc!.at}. Counted ${pkr(dc.counted)}.')],
       ]),
@@ -387,7 +387,7 @@ class ServicesPanel extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 6),
           child: Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, runSpacing: 6, children: [
             Text(l),
-            Seg(items: const [['thermal', 'Thermal 80 mm'], ['a4', 'A4 / PDF']], value: app.pdef[k] ?? 'thermal', onChanged: (v) {
+            Seg(items: const [['thermal', '80 mm'], ['58', '58 mm'], ['a4', 'A4']], value: (app.pdef[k] == '58' || app.pdef[k] == 'a4') ? app.pdef[k]! : 'thermal', onChanged: (v) {
               app.pdef[k] = v;
               if (k == 'rx') app.fmt = v;
               app.touch();
@@ -401,6 +401,7 @@ class ServicesPanel extends StatelessWidget {
         pdefRow('rx', 'Prescription'),
         pdefRow('bill', 'Receipts and bills'),
         pdefRow('ward', 'Ward bill and discharge summary'),
+        pdefRow('letter', 'Letters'),
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 6),
           child: Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, runSpacing: 6, children: [
@@ -895,7 +896,7 @@ class _SysPanelState extends State<SysPanel> with FormCtls<SysPanel> {
             if (ok) app.startFresh();
           }),
           Btn('Wipe everything (incl. stock)', onTap: () async {
-            final ok = await confirmBox(context, 'Wipe ALL data?', 'This removes every patient, appointment, admission, bill, report AND all dispensary stock/batches. The clinic profile, tariff, accounts and settings are kept. This cannot be undone — export a backup first.', yes: 'Wipe everything');
+            final ok = await confirmBox(context, 'Wipe ALL data?', 'This removes every patient, appointment, admission, bill, report and all dispensary stock on this device, and replaces the cloud backup so the old records are not synced back. The clinic profile, tariff, accounts and settings are kept. Export a backup first if you may need the records.', yes: 'Wipe everything');
             if (ok) await app.wipeAll();
           }),
         ]),

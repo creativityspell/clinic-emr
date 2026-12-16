@@ -123,6 +123,7 @@ class _IcdPickerDialogState extends State<_IcdPickerDialog> {
     return ListTile(
       dense: true,
       title: Text(isChapter ? c.title : '${c.code} · ${c.title}', style: ts(size: 14, w: isChapter ? w6 : FontWeight.w400)),
+      subtitle: (!isChapter && hasChildren) ? Text('Open for the 4th digit, or Select to keep ${c.code}', style: ts(size: 11.5, color: C.faint)) : null,
       trailing: (!isChapter && hasChildren)
           ? TextButton(onPressed: () => _select(c), child: Text('Select', style: ts(size: 12.5, color: C.acc, w: w6)))
           : (hasChildren ? Icon(Icons.chevron_right, size: 18, color: C.faint) : Icon(Icons.add_circle_outline, size: 18, color: C.faint)),

@@ -88,16 +88,28 @@ class PaperView extends StatelessWidget {
 }
 
 /// Preview dialog with a paper-size switch and Print / Save PDF buttons.
-Future<void> showPaper(BuildContext context, PaperDoc Function(bool thermal) make) {
+/// [loc] selects that place's saved paper size and components.
+Future<void> showPaper(BuildContext context, PaperDoc Function(bool thermal) make, {String loc = 'rx'}) {
   return showDialog<void>(
     context: context,
-    builder: (c) => _PaperDialog(make: make),
+    builder: (c) => _PaperDialog(make: make, loc: loc),
   );
+}
+
+/// Builds a document with one location's component defaults.
+PaperDoc withPrintLoc(String loc, PaperDoc Function() make) {
+  app.beginPrint(loc);
+  try {
+    return make();
+  } finally {
+    app.endPrint();
+  }
 }
 
 class _PaperDialog extends StatefulWidget {
   final PaperDoc Function(bool thermal) make;
-  const _PaperDialog({required this.make});
+  final String loc;
+  const _PaperDialog({required this.make, required this.loc});
   @override
   State<_PaperDialog> createState() => _PaperDialogState();
 }
@@ -128,7 +140,9 @@ class _PaperDialogState extends State<_PaperDialog> {
   @override
   void initState() {
     super.initState();
-    _fmt = app.fmt == '58' ? '58' : (app.fmt == 'thermal' ? '80' : 'a4');
+    app.applyPrintLocation(widget.loc);
+    final paper = app.paperFor(widget.loc);
+    _fmt = paper == '58' ? '58' : (paper == 'a4' ? 'a4' : '80');
     thermal = _fmt != 'a4';
   }
 
@@ -158,6 +172,7 @@ class _PaperDialogState extends State<_PaperDialog> {
     );
     if (name != null && name.isNotEmpty) {
       app.savePrintPreset(name);
+      app.rememberPrintLocation(widget.loc);
       setState(() => _preset = name);
       app.toast('Preset "$name" saved');
     }
@@ -166,7 +181,7 @@ class _PaperDialogState extends State<_PaperDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final d = widget.make(thermal);
+    final d = withPrintLoc(widget.loc, () => widget.make(thermal));
     d.paper = _fmt;
     return Dialog(
       backgroundColor: const Color(0xFFF4F4F3),
@@ -182,7 +197,10 @@ class _PaperDialogState extends State<_PaperDialog> {
               Seg(items: const [['a4', 'A4'], ['80', '80mm'], ['58', '58mm']], value: _fmt, onChanged: (v) => setState(() {
                     _fmt = v;
                     thermal = v != 'a4';
-                    app.fmt = v == 'a4' ? 'a4' : (v == '58' ? '58' : 'thermal');
+                    final stored = v == 'a4' ? 'a4' : (v == '58' ? '58' : 'thermal');
+                    app.pdef[widget.loc] = stored;
+                    if (widget.loc == 'rx') app.fmt = stored;
+                    app.quiet();
                   })),
             ]),
           ),
@@ -195,6 +213,7 @@ class _PaperDialogState extends State<_PaperDialog> {
                 for (final c in _comps)
                   TagChip(c[1], on: app.printComp[c[0]] != false, onTap: () => setState(() {
                     app.printComp[c[0]] = !(app.printComp[c[0]] ?? true);
+                    app.rememberPrintLocation(widget.loc);
                     _preset = '';
                     app.quiet();
                   })),
@@ -208,18 +227,20 @@ class _PaperDialogState extends State<_PaperDialog> {
               if (app.printPresets.isNotEmpty)
                 SizedBox(
                   width: 170,
-                  child: Drop(dense: true, value: _preset, items: ['', ...app.printPresets.keys], labels: ['Current', ...app.printPresets.keys], onChanged: (v) => setState(() {
+                  child: Drop(dense: true, value: _preset, items: ['', ...app.printPresets.keys], labels: ['Current', ...app.printPresets.keys],                   onChanged: (v) => setState(() {
                     _preset = v;
                     if (v.isEmpty) {
                       app.resetPrintComp();
                     } else {
                       app.applyPrintPreset(v);
                     }
+                    app.rememberPrintLocation(widget.loc);
                   })),
                 ),
               Btn('Save', sm: true, onTap: _savePreset),
               Btn('Reset', sm: true, onTap: () => setState(() {
                     app.resetPrintComp();
+                    app.rememberPrintLocation(widget.loc);
                     _preset = '';
                   })),
             ]),

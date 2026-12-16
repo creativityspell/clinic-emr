@@ -21,7 +21,10 @@ class CloudSync {
     final base = _base();
     if (base.isEmpty) return 'No cloud URL set';
     try {
-      final blob = await app.exportEncrypted();
+      final gen = app.syncGen;
+      var blob = await app.exportEncrypted();
+      // A wipe may have cleared the clinic while the snapshot was encrypting.
+      if (app.syncGen != gen) blob = await app.exportEncrypted();
       String? accounts;
       try {
         // Accounts are synced too (so a user created on one device can sign in
@@ -89,15 +92,19 @@ class CloudSync {
   static Future<String> syncNow() async {
     if (app.demoMode) return 'Not available in demo mode';
     if (_base().isEmpty) return 'No cloud URL set';
+    final gen = app.syncGen;
     try {
       final r = await _fetch();
+      if (app.syncGen != gen) return backup();
       if (r == null) return await backup();
       final cloudMap = await app.decryptBlob(r.data);
       if (cloudMap == null) return 'Could not decrypt the cloud copy';
+      if (app.syncGen != gen) return backup();
       final cloudAt = DateTime.tryParse(r.at);
       final localAt = DateTime.tryParse(app.savedAt);
       final preferCloud = cloudAt != null && (localAt == null || cloudAt.isAfter(localAt));
-      final res = app.mergeCloud(cloudMap, preferCloud: preferCloud);
+      final res = app.mergeCloud(cloudMap, preferCloud: preferCloud, snapshotAt: r.at);
+      if (app.syncGen != gen) return backup();
       final accountsAdded = await _mergeAccounts(r.accounts);
       final pushed = await backup();
       if (pushed != 'Backed up') return pushed;

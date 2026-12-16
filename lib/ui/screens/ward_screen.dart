@@ -106,8 +106,8 @@ class _WardBoardState extends State<WardBoard> with FormCtls<WardBoard> {
                     Text(a.end),
                     app.wBill(a).bal > 0 ? St('${pkr(app.wBill(a).bal)} due', kind: 'Waiting') : const Text('Settled'),
                     Wrap(spacing: 6, alignment: WrapAlignment.end, children: [
-                      Btn('Bill', sm: true, onTap: () => showPaper(context, (th) => wardBillPaper(a, th))),
-                      Btn('Summary', sm: true, onTap: () => showPaper(context, (th) => dischargePaper(a, th))),
+                      Btn('Bill', sm: true, onTap: () => showPaper(context, (th) => wardBillPaper(a, th), loc: 'ward')),
+                      Btn('Summary', sm: true, onTap: () => showPaper(context, (th) => dischargePaper(a, th), loc: 'discharge')),
                     ]),
                   ]),
               ],
@@ -356,7 +356,7 @@ class _ChartPanelState extends State<ChartPanel> with FormCtls<ChartPanel> {
           if (v > 0) clearCtl(['wpa']);
         }),
         const VGap(8),
-        Btn('Preview and print bill', pri: true, full: true, onTap: () => showPaper(context, (th) => wardBillPaper(a, th))),
+        Btn('Preview and print bill', pri: true, full: true, onTap: () => showPaper(context, (th) => wardBillPaper(a, th), loc: 'ward')),
       ]),
     );
     return Cols([ColW(items, flex: 1.6), ColW(pay)], breakpoint: 860);
@@ -408,12 +408,12 @@ class _ChartPanelState extends State<ChartPanel> with FormCtls<ChartPanel> {
         const VGap(8),
         const Hint('Discharging with a balance is allowed; it is recorded as due.'),
         const VGap(10),
-        Btn('Preview summary', full: true, onTap: () => showPaper(context, (th) => dischargePaper(a, th))),
+        Btn('Preview summary', full: true, onTap: () => showPaper(context, (th) => dischargePaper(a, th), loc: 'discharge')),
         const VGap(8),
         Btn('Discharge patient', pri: true, full: true, onTap: () async {
           final bal = app.wardOut(a, parseDouble(val('dpa')) ?? 0, outM);
           if (bal > 0) app.toast('Discharged; ${pkr(bal)} still due');
-          if (context.mounted) await showPaper(context, (th) => wardBillPaper(a, th));
+          if (context.mounted) await showPaper(context, (th) => wardBillPaper(a, th), loc: 'ward');
         }),
       ]),
     );

@@ -72,14 +72,14 @@ String _n(num v) => fmtNum(v);
 List<PB> clinicHead(String title, String sub) {
   final c = app.clinic;
   final l = <PB>[];
-  if (app.printComp['clinic'] != false) l.add(_t(c.name, b: true, center: true));
-  if (app.printComp['doctor'] != false) l.add(_t('${c.doctor}, ${c.quals}', center: true));
+  if (app.printOn('clinic')) l.add(_t(c.name, b: true, center: true));
+  if (app.printOn('doctor')) l.add(_t('${c.doctor}, ${c.quals}', center: true));
   final regs = <String>[];
-  if (app.printComp['pmdc'] != false) regs.add('PMDC: ${c.pmdc.isEmpty ? '[____]' : c.pmdc}');
-  if (app.printComp['phc'] != false) regs.add('PHC: ${c.phc.isEmpty ? '[____]' : c.phc}');
-  if (app.printComp['ntn'] != false && c.ntn.isNotEmpty) regs.add('NTN: ${c.ntn}');
+  if (app.printOn('pmdc')) regs.add('PMDC: ${c.pmdc.isEmpty ? '[____]' : c.pmdc}');
+  if (app.printOn('phc')) regs.add('PHC: ${c.phc.isEmpty ? '[____]' : c.phc}');
+  if (app.printOn('ntn') && c.ntn.isNotEmpty) regs.add('NTN: ${c.ntn}');
   if (regs.isNotEmpty) l.add(_t(regs.join(' · '), center: true));
-  if (app.printComp['address'] != false && (c.addr.isNotEmpty || c.phone.isNotEmpty)) l.add(_t('${c.addr}${c.phone.isNotEmpty ? ' · ${c.phone}' : ''}', center: true));
+  if (app.printOn('address') && (c.addr.isNotEmpty || c.phone.isNotEmpty)) l.add(_t('${c.addr}${c.phone.isNotEmpty ? ' · ${c.phone}' : ''}', center: true));
   if (title.isNotEmpty) l.add(_t('$title${sub.isNotEmpty ? ' · $sub' : ''}', b: true, center: true));
   return l;
 }
@@ -109,24 +109,24 @@ List<PB> _rxLine(RxLine l, int n) {
 List<PB> _patientTop(Patient p, {String receiptNo = ''}) {
   final v = p.vitals;
   final vit = StringBuffer();
-  if (app.printComp['vitals'] != false) {
+  if (app.printOn('vitals')) {
     if (v['sys'] != null) vit.write('\nBP ${_n(v['sys']!)}/${_n(v['dia'] ?? 0)}');
     if (v['temp'] != null) vit.write(' · Temp ${_n(v['temp']!)}');
     if (v['wt'] != null) vit.write(' · Wt ${_n(v['wt']!)}kg');
   }
   final top = <String>[];
-  if (app.printComp['patient'] != false) top.add(p.displayName);
-  if (app.printComp['age'] != false) top.add(p.ageText);
-  if (app.printComp['sex'] != false) top.add(p.sex.isEmpty ? '-' : p.sex);
+  if (app.printOn('patient')) top.add(p.displayName);
+  if (app.printOn('age')) top.add(p.ageText);
+  if (app.printOn('sex')) top.add(p.sex.isEmpty ? '-' : p.sex);
   final bottom = <String>[];
-  if (app.printComp['mr'] != false) bottom.add(p.mr);
+  if (app.printOn('mr')) bottom.add(p.mr);
   bottom.add('Token ${p.tok}');
   bottom.add(todayDmy());
   if (receiptNo.isNotEmpty) bottom.add('Receipt $receiptNo');
   final b = <PB>[];
   if (top.isNotEmpty) b.add(_t('${top.join(' · ')}\n${bottom.join(' · ')}'));
-  if (app.printComp['allergies'] != false) b.add(_t('Allergies: ${_allergyText(p)}$vit', top: 2));
-  if (app.printComp['dx'] != false && (p.dx.isNotEmpty || p.dxCode.isNotEmpty)) b.add(_t('Dx: ${[p.dxCode, p.dx].where((s) => s.isNotEmpty).join(' · ')}'));
+  if (app.printOn('allergies')) b.add(_t('Allergies: ${_allergyText(p)}$vit', top: 2));
+  if (app.printOn('dx') && (p.dx.isNotEmpty || p.dxCode.isNotEmpty)) b.add(_t('Dx: ${[p.dxCode, p.dx].where((s) => s.isNotEmpty).join(' · ')}'));
   return b;
 }
 
@@ -134,8 +134,8 @@ List<PB> _rxEnd(Patient p) => [
       if (p.inv.isNotEmpty) _t('Tests: ${p.inv}'),
       if (p.advice.isNotEmpty) _t('Advice: ${p.advice}'),
       if (p.follow.isNotEmpty) _t('Follow-up: ${p.follow}'),
-      if (app.printComp['signature'] != false) PLine([const Span('Signature: '), Span(p.signed ? 'digitally signed' : '__________', i: p.signed)], top: 12),
-      if (app.printComp['qr'] != false) PQr('MR:${p.mr}'),
+      if (app.printOn('signature')) PLine([const Span('Signature: '), Span(p.signed ? 'digitally signed' : '__________', i: p.signed)], top: 12),
+      if (app.printOn('qr')) PQr('MR:${p.mr}'),
     ];
 
 PaperDoc rxPaper(Patient p, bool thermal) {
@@ -199,7 +199,7 @@ PaperDoc billPaper(bool thermal, String title, String sub, String who, List<Bill
     b.add(_t('Paid: ${pkr(t.paid!)}', right: true));
     b.add(_t('Balance due: ${pkr(t.bal)}', right: true));
   }
-  if (app.printComp['signature'] != false) b.add(_t('Signature: __________', top: 26));
+  if (app.printOn('signature')) b.add(_t('Signature: __________', top: 26));
   return PaperDoc(false, title, b);
 }
 
@@ -304,7 +304,7 @@ PaperDoc dischargePaper(Admission a, bool thermal) {
     PLine([const Span('Condition at discharge: ', b: true), Span(a.cond.isEmpty ? '-' : a.cond)]),
     PLine([const Span('Advice: ', b: true), Span(a.advice.isEmpty ? '-' : a.advice)]),
     PLine([const Span('Follow-up: ', b: true), Span(a.fu.isEmpty ? '-' : a.fu)]),
-    if (app.printComp['signature'] != false) _t('Signature: __________', top: 14),
+    if (app.printOn('signature')) _t('Signature: __________', top: 14),
   ];
   return PaperDoc(thermal, 'Discharge summary', b);
 }
@@ -356,16 +356,16 @@ PaperDoc letterPaper(Patient p, LetterData d, bool thermal) {
     _t(letterTitle(d.type), b: true, center: true),
     _t('Date: $dt · ${p.mr}', top: 8),
     ...body,
-    if (app.printComp['letterDx'] == true && (p.dx.isNotEmpty || p.dxCode.isNotEmpty)) ...[
+    if (app.printOn('letterDx') && (p.dx.isNotEmpty || p.dxCode.isNotEmpty)) ...[
       const PHr(),
       _t('Diagnosis: ${[p.dxCode, p.dx].where((s) => s.isNotEmpty).join(' · ')}', b: true),
     ],
-    if (app.printComp['letterRx'] == true && p.rx.isNotEmpty) ...[
+    if (app.printOn('letterRx') && p.rx.isNotEmpty) ...[
       const PHr(),
       const PSec('Prescription'),
       for (var i = 0; i < p.rx.length; i++) ..._rxLine(p.rx[i], i + 1),
     ],
-    if (app.printComp['signature'] != false) _t('Signature: __________', top: 22),
+    if (app.printOn('signature')) _t('Signature: __________', top: 22),
   ]);
 }
 

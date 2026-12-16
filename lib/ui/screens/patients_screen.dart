@@ -411,7 +411,7 @@ class _ProfilePanelState extends State<ProfilePanel> with FormCtls<ProfilePanel>
             Btn('Preview and print', pri: true, onTap: () {
               final d = LetterData(type: app.ltt, dx: val('dx'), from: app.ltt == 'cert' ? from : '', days: val('days'), to: val('to'), note: val('note'));
               app.letterIssued(p, letterTitle(app.ltt));
-              showPaper(context, (th) => letterPaper(p, d, th));
+              showPaper(context, (th) => letterPaper(p, d, th), loc: 'letter');
             }),
           ]),
         ),

@@ -57,22 +57,22 @@ Future<void> printVisitMenu(BuildContext context, Patient p) {
         const VGap(12),
         Btn('Prescription', full: true, onTap: () {
           Navigator.of(c).pop();
-          showPaper(context, (th) => rxPaper(p, th));
+          showPaper(context, (th) => rxPaper(p, th), loc: 'rx');
         }),
         const VGap(8),
         Btn('Bill / receipt', full: true, onTap: () {
           Navigator.of(c).pop();
-          showPaper(context, (th) => visitBillPaper(p, th));
+          showPaper(context, (th) => visitBillPaper(p, th), loc: 'bill');
         }),
         const VGap(8),
         Btn('Prescription and bill together', full: true, onTap: () {
           Navigator.of(c).pop();
-          showPaper(context, (th) => slipPaper(p, th));
+          showPaper(context, (th) => slipPaper(p, th), loc: 'slip');
         }),
         const VGap(8),
         Btn('Prescription and bill together', full: true, onTap: () {
           Navigator.of(c).pop();
-          showPaper(context, (th) => slipPaper(p, th));
+          showPaper(context, (th) => slipPaper(p, th), loc: 'slip');
         }),
         const VGap(12),
         Text('Send by message', style: ts(size: 13, w: w6, color: C.mute)),
@@ -84,7 +84,7 @@ Future<void> printVisitMenu(BuildContext context, Patient p) {
         const VGap(8),
         Btn('Print prescription, then message', full: true, onTap: () async {
           Navigator.of(c).pop();
-          await showPaper(context, (th) => rxPaper(p, th));
+          await showPaper(context, (th) => rxPaper(p, th), loc: 'rx');
           showSmsComposer(context, p);
         }),
         const VGap(8),
@@ -371,21 +371,23 @@ class RxPanel extends StatelessWidget {
       ]),
     );
 
-    final thermal = app.fmt == 'thermal';
+    final rxKind = app.paperFor('rx');
+    final thermal = rxKind != 'a4';
     final preview = AppCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, runSpacing: 8, children: [
           const H('Preview', info: 'fmt'),
           Seg(items: const [['thermal', '80 mm'], ['a4', 'A4 / PDF']], value: thermal ? 'thermal' : 'a4', onChanged: (v) {
+            app.pdef['rx'] = v;
             app.fmt = v;
             app.touch();
           }),
         ]),
-        FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.topCenter, child: SizedBox(width: thermal ? 300 : 620, child: PaperView(rxPaper(p, thermal)))),
+        FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.topCenter, child: SizedBox(width: thermal ? 300 : 620, child: PaperView(withPrintLoc('rx', () => rxPaper(p, thermal))))),
         const VGap(14),
         Wrap(alignment: WrapAlignment.center, spacing: 10, runSpacing: 8, children: [
-          Btn('Print', sm: true, onTap: () => printDoc(rxPaper(p, thermal))),
-          Btn('Save PDF / Share', sm: true, onTap: () => sharePdf(rxPaper(p, thermal))),
+          Btn('Print', sm: true, onTap: () => printDoc(withPrintLoc('rx', () => rxPaper(p, thermal)))),
+          Btn('Save PDF / Share', sm: true, onTap: () => sharePdf(withPrintLoc('rx', () => rxPaper(p, thermal)))),
         ]),
       ]),
     );
@@ -546,7 +548,7 @@ class _BillPanelState extends State<BillPanel> {
         Tot('Balance', pkr(t.bal), boldValue: true, color: t.bal > 0 ? C.red : C.acc, labelWidget: Row(mainAxisSize: MainAxisSize.min, children: [Text('Balance', style: ts(w: w6, color: t.bal > 0 ? C.red : C.acc)), if (t.bal > 0) ...[const HGap(6), const InfoIcon('due')]])),
         for (final x in b.pay) Hint('${x.m}: ${pkr(x.a)}'),
         if (b.closed)
-          Padding(padding: const EdgeInsets.only(top: 14), child: Btn('View receipt', pri: true, full: true, onTap: () => showPaper(context, (th) => visitBillPaper(p, th))))
+          Padding(padding: const EdgeInsets.only(top: 14), child: Btn('View receipt', pri: true, full: true, onTap: () => showPaper(context, (th) => visitBillPaper(p, th), loc: 'bill')))
         else ...[
           Cols([
             ColW(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Lbl('Method', info: 'pay'), Drop(value: method, items: kPayMethods, onChanged: (v) => setState(() => method = v))])),
@@ -562,7 +564,7 @@ class _BillPanelState extends State<BillPanel> {
           Btn('Dispense and close bill', pri: true, full: true, onTap: () {
             amtTouched = false;
             final note = app.billClose(p);
-            showPaper(context, (th) => slipPaper(p, th));
+            showPaper(context, (th) => slipPaper(p, th), loc: 'slip');
             if (note.isNotEmpty) app.toast(note);
           }),
         ],
