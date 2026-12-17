@@ -86,24 +86,29 @@ List<PB> clinicHead(String title, String sub) {
 
 // ---------------------------------------------------------------- prescription
 
+/// Dose pattern, spoon and timing, in Urdu, in that order.
+String _rxUrdu(RxLine l) {
+  final parts = <String>[];
+  final dose = doseUrdu(l.pat);
+  if (dose.isNotEmpty) parts.add(dose);
+  if (l.spoon.isNotEmpty) parts.add(spoonUrdu(l.spoon));
+  if (l.ins.isNotEmpty) parts.add(insUrdu(l.ins));
+  return parts.join('، ');
+}
+
 List<PB> _rxLine(RxLine l, int n) {
   final f = app.drugById(l.id);
   final name = f == null ? l.id : '${f.g} (${f.br}) ${f.st}';
   final spoonEn = l.spoon == 'tbsp' ? 'tablespoon' : (l.spoon == 'tsp' ? 'teaspoon' : '');
-  final urdu = '${doseUrdu(l.pat)}${l.spoon.isNotEmpty ? ' · ${spoonUrdu(l.spoon)}' : ''}';
+  final urdu = _rxUrdu(l);
   final head = <String>[
     '$n. $name',
     '   ${l.pat} x ${l.days} days, qty ${l.qty}${spoonEn.isNotEmpty ? ' · $spoonEn' : ''}',
   ];
   if (l.by == 'LHV' && !l.cos) head.add('   [LHV entry, awaiting doctor co-sign]');
-  final tail = l.ins.isNotEmpty ? '\n   ${l.ins}' : '';
-  return [
-    PLine([
-      Span('${head.join('\n')}\n   '),
-      Span(urdu, ur: true),
-      Span(tail),
-    ], top: 3),
-  ];
+  final spans = <Span>[Span(head.join('\n'))];
+  if (urdu.isNotEmpty) spans.add(Span('\n   $urdu', ur: true));
+  return [PLine(spans, top: 3)];
 }
 
 List<PB> _patientTop(Patient p, {String receiptNo = ''}) {
@@ -220,7 +225,7 @@ PaperDoc slipPaper(Patient p, bool thermal) {
   for (final l in p.rx.where((l) => l.src == 'int')) {
     final f = app.drugById(l.id);
     if (f == null) continue;
-    rows.add(['${f.g} (${f.br}) ${f.st}', '${l.pat} x ${l.days} days${l.ins.isNotEmpty ? ' · ${l.ins}' : ''}\n${doseUrdu(l.pat)}${l.spoon.isNotEmpty ? ' · ${spoonUrdu(l.spoon)}' : ''}${l.by == 'LHV' && !l.cos ? ' [LHV entry, awaiting co-sign]' : ''}', '${l.qty}', '']);
+    rows.add(['${f.g} (${f.br}) ${f.st}', '${l.pat} x ${l.days} days\n${_rxUrdu(l)}${l.by == 'LHV' && !l.cos ? ' [LHV entry, awaiting co-sign]' : ''}', '${l.qty}', '']);
   }
   for (final i in bl.items.where((i) => i.k != 'rx')) {
     rows.add([i.t, '', '${i.q}', _n(i.r)]);
@@ -232,7 +237,10 @@ PaperDoc slipPaper(Patient p, bool thermal) {
     ext.addAll([const PHr(), const PSec('Buy from external pharmacy')]);
     for (final l in E) {
       final f = app.drugById(l.id);
-      ext.add(_t('${f?.g ?? l.id} (${f?.br ?? ''}) ${f?.st ?? ''}\n   ${l.pat} x ${l.days} days, qty ${l.qty}${l.ins.isNotEmpty ? ' · ${l.ins}' : ''}\n   ${doseUrdu(l.pat)}${l.spoon.isNotEmpty ? ' · ${spoonUrdu(l.spoon)}' : ''}', top: 3));
+      ext.add(PLine([
+        Span('${f?.g ?? l.id} (${f?.br ?? ''}) ${f?.st ?? ''}\n   ${l.pat} x ${l.days} days, qty ${l.qty}\n   '),
+        Span(_rxUrdu(l), ur: true),
+      ], top: 3));
     }
   }
   if (thermal) {

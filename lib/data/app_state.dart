@@ -254,8 +254,12 @@ class AppState extends ChangeNotifier {
 
   void markCloud() {
     cloudAt = DateTime.now().toIso8601String();
-    notifyListeners();
+    chrome.value++;
   }
+
+  /// Bumps when only the header should refresh (save / cloud icon), so the
+  /// open screen is not rebuilt.
+  final ValueNotifier<int> chrome = ValueNotifier(0);
 
   // ------------------------------------------------------------- basics
   void touch() {
@@ -1759,10 +1763,11 @@ class AppState extends ChangeNotifier {
     return snapshotAt.isEmpty || saved.isEmpty || _before(saved, wipedAt);
   }
 
-  /// Drop clinical records from before [at] and adopt that wipe on this device.
+  /// The wiped snapshot replaces this device's clinic. Local leftovers are
+  /// removed even if a previous sync re-saved them after the wipe.
   void _adoptWipe(String at) {
     if (wipedAt.isNotEmpty && !_before(wipedAt, at)) return;
-    patients.removeWhere((p) => _before(p.updated, at));
+    patients.clear();
     appts.clear();
     adms.clear();
     ops.clear();
@@ -1775,16 +1780,14 @@ class AppState extends ChangeNotifier {
     purchases.clear();
     dayClosed = null;
     beds = [Bed(1), Bed(2)];
-    if (patients.isEmpty) {
-      nextMR = 1001;
-      nextTok = 1;
-      tokDate = '';
-      nextPid = 1;
-      nextAppt = 1;
-      nextAdm = 1;
-      rcpt = 1;
-      bid = 0;
-    }
+    nextMR = 1001;
+    nextTok = 1;
+    tokDate = '';
+    nextPid = 1;
+    nextAppt = 1;
+    nextAdm = 1;
+    rcpt = 1;
+    bid = 0;
     showSample = false;
     cur = null;
     edit = null;
@@ -2052,7 +2055,7 @@ class AppState extends ChangeNotifier {
     savedAt = DateTime.now().toIso8601String();
     await storage.save(toJson());
     dirty = false;
-    notifyListeners();
+    chrome.value++;
     // Automatic cloud backup (at most once every 30 s).
     if (cloudAuto && cloudUrl.isNotEmpty && onAutoCloud != null && !_cloudBusy) {
       final last = DateTime.tryParse(cloudAt) ?? DateTime(2000);

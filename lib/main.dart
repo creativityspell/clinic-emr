@@ -30,16 +30,33 @@ class _EmrAppState extends State<EmrApp> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    _dark = app.dark;
+    _zoom = app.zoom;
     WidgetsBinding.instance.addObserver(this);
     app.onToast = _toast;
     app.onAutoCloud = CloudSync.backup;
+    app.addListener(_onLook);
     auth.addListener(_syncRole);
     HardwareKeyboard.instance.addHandler(_onHardwareKey);
     _startAutoSync();
   }
 
+  bool _dark = false;
+  double _zoom = 1;
+
+  /// Theme and zoom only. Everyday edits must not rebuild the whole app.
+  void _onLook() {
+    if (!mounted) return;
+    if (app.dark == _dark && (app.zoom - _zoom).abs() < 0.001) return;
+    setState(() {
+      _dark = app.dark;
+      _zoom = app.zoom;
+    });
+  }
+
   @override
   void dispose() {
+    app.removeListener(_onLook);
     _syncTimer?.cancel();
     HardwareKeyboard.instance.removeHandler(_onHardwareKey);
     auth.removeListener(_syncRole);
@@ -132,34 +149,31 @@ class _EmrAppState extends State<EmrApp> with WidgetsBindingObserver {
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-        listenable: app,
-        builder: (context, _) => MaterialApp(
-          title: 'Clinic EMR',
-          debugShowCheckedModeBanner: false,
-          theme: buildTheme(dark: app.dark),
-          scaffoldMessengerKey: messengerKey,
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(app.zoom)),
-            child: child ?? const SizedBox(),
-          ),
-          home: Focus(
-            autofocus: true,
-            child: ListenableBuilder(
-              listenable: auth,
-              builder: (context, _) {
-                if (!auth.ready) {
-                  return const Scaffold(body: Center(child: CircularProgressIndicator()));
-                }
-                if (auth.locked) return const LockScreen();
-                // Reset the 30-minute idle countdown on any tap/click inside the app.
-                return Listener(
-                  behavior: HitTestBehavior.translucent,
-                  onPointerDown: (_) => auth.resetIdle(),
-                  child: const Shell(),
-                );
-              },
-            ),
+  Widget build(BuildContext context) => MaterialApp(
+        title: 'Clinic EMR',
+        debugShowCheckedModeBanner: false,
+        theme: buildTheme(dark: _dark),
+        scaffoldMessengerKey: messengerKey,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(_zoom)),
+          child: child ?? const SizedBox(),
+        ),
+        home: Focus(
+          autofocus: true,
+          child: ListenableBuilder(
+            listenable: auth,
+            builder: (context, _) {
+              if (!auth.ready) {
+                return const Scaffold(body: Center(child: CircularProgressIndicator()));
+              }
+              if (auth.locked) return const LockScreen();
+              // Reset the 30-minute idle countdown on any tap/click inside the app.
+              return Listener(
+                behavior: HitTestBehavior.translucent,
+                onPointerDown: (_) => auth.resetIdle(),
+                child: const Shell(),
+              );
+            },
           ),
         ),
       );

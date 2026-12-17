@@ -154,6 +154,25 @@ void main() {
     expect(a.nextMR, 1002);
   });
 
+  test('adopting a wipe drops local extras and keeps the wiped clinic', () {
+    final a = AppState();
+    a.startFresh();
+    app = a;
+    a.patients.add(Patient(id: 8, uid: 'extra', updated: '2026-12-16T15:00:00.000Z', mr: 'MR-1009', tok: 1, name: 'Extra', bill: Bill.initial(0)));
+    a.patients.add(Patient(id: 9, uid: 'old-fu', updated: '2026-12-01T08:00:00.000Z', mr: 'MR-1040', tok: 1, name: 'Ayesha', follow: '2026-12-10', bill: Bill.initial(0)));
+    final kept = [
+      Patient(id: 1, uid: 'win1', updated: '2026-12-16T16:00:00.000Z', mr: 'MR-1001', tok: 1, name: 'Mujahid', bill: Bill.initial(0)),
+      Patient(id: 2, uid: 'win2', updated: '2026-12-16T16:05:00.000Z', mr: 'MR-1002', tok: 2, name: 'Mansoor', bill: Bill.initial(0)),
+    ];
+    a.mergeCloud(<String, dynamic>{
+      'wipedAt': '2026-12-16T12:00:00.000Z',
+      'savedAt': '2026-12-16T16:05:00.000Z',
+      'patients': kept.map((p) => p.toJson()).toList(),
+    });
+    expect(a.patients.map((p) => p.name).toList(), ['Mujahid', 'Mansoor']);
+    expect(a.patients.map((p) => p.mr).toList(), ['MR-1001', 'MR-1002']);
+  });
+
   test('duplicate MR numbers are renumbered', () {
     final a = AppState();
     a.startFresh();

@@ -31,7 +31,22 @@ class Shell extends StatelessWidget {
             child: SingleChildScrollView(
               key: PageStorageKey('scroll-${app.screen}'),
               padding: EdgeInsets.fromLTRB(narrow ? 14 : 32, narrow ? 16 : 26, narrow ? 14 : 32, 60),
-              child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 1100), child: KeyedSubtree(key: ValueKey('${app.screen}-${app.dataRev}'), child: buildScreen(ctx, app.screen)))),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1100),
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 160),
+                    switchInCurve: Curves.easeOut,
+                    // Fade the incoming page only. Keeping the outgoing page
+                    // mounted doubles the work for no visible gain.
+                    layoutBuilder: (current, _) => current ?? const SizedBox.shrink(),
+                    child: KeyedSubtree(
+                      key: ValueKey(app.screen),
+                      child: KeyedSubtree(key: ValueKey('${app.screen}-${app.dataRev}'), child: buildScreen(ctx, app.screen)),
+                    ),
+                  ),
+                ),
+              ),
             ),
           );
           if (narrow) {
@@ -43,7 +58,7 @@ class Shell extends StatelessWidget {
           return Scaffold(
             backgroundColor: C.bg,
             body: Row(children: [
-              _Sidebar(),
+              RepaintBoundary(child: _Sidebar(app.screen)),
               Expanded(child: Column(children: [_Header(), Expanded(child: body)])),
             ]),
           );
@@ -52,7 +67,8 @@ class Shell extends StatelessWidget {
 }
 
 class _Sidebar extends StatelessWidget {
-  const _Sidebar();
+  final String screen;
+  const _Sidebar(this.screen);
   @override
   Widget build(BuildContext context) {
     final ok = app.allowed;
@@ -72,7 +88,7 @@ class _Sidebar extends StatelessWidget {
           for (var g = 0; g < kGroupScreens.length; g++) ...[
             if (kGroupScreens[g].any(ok.contains)) ...[
               if (kGroupTitles[g].isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(10, 14, 10, 4), child: Text(kGroupTitles[g].toUpperCase(), style: ts(size: 10.5, w: w6, color: C.faint, ls: .8))),
-              for (final k in kGroupScreens[g].where(ok.contains)) _NavItem(k),
+              for (final k in kGroupScreens[g].where(ok.contains)) _NavItem(k, screen),
             ],
           ],
         ]),
@@ -83,25 +99,39 @@ class _Sidebar extends StatelessWidget {
 
 class _NavItem extends StatelessWidget {
   final String k;
-  const _NavItem(this.k);
+  final String screen;
+  const _NavItem(this.k, this.screen);
   @override
   Widget build(BuildContext context) {
-    final on = app.screen == k;
+    final on = screen == k;
     return Padding(
       padding: const EdgeInsets.only(bottom: 2),
-      child: Material(
-        color: on ? C.accl : Colors.transparent,
-        borderRadius: BorderRadius.circular(9),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(9),
-          onTap: () => app.go(k),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-            child: Row(children: [
-              Icon(_icons[k], size: 17, color: on ? C.acc : C.mute),
-              const HGap(9),
-              Expanded(child: Text(kScreenName[k]!, style: ts(size: 13.5, w: on ? w6 : w5, color: on ? C.acc : C.ink))),
-            ]),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        curve: Curves.easeOut,
+        decoration: BoxDecoration(color: on ? C.accl : Colors.transparent, borderRadius: BorderRadius.circular(10)),
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(10),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: () => app.go(k),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+              child: Row(children: [
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 160),
+                  curve: Curves.easeOut,
+                  width: 3,
+                  height: on ? 16 : 4,
+                  decoration: BoxDecoration(color: on ? C.acc : Colors.transparent, borderRadius: BorderRadius.circular(2)),
+                ),
+                const HGap(8),
+                Icon(_icons[k], size: 18, color: on ? C.acc : C.mute),
+                const HGap(9),
+                Expanded(child: Text(kScreenName[k]!, style: ts(size: 13.5, w: on ? w6 : w5, color: on ? C.acc : C.ink))),
+              ]),
+            ),
           ),
         ),
       ),
@@ -124,11 +154,20 @@ class _BottomNav extends StatelessWidget {
             onTap: () => app.go(k),
             child: SizedBox(
               width: 78,
-              child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                Icon(_icons[k], size: 20, color: app.screen == k ? C.acc : C.mute),
-                const VGap(2),
-                Text(kScreenName[k]!, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(size: 10.5, w: app.screen == k ? w6 : w5, color: app.screen == k ? C.acc : C.mute)),
-              ]),
+              child: Center(
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 160),
+                  curve: Curves.easeOut,
+                  width: 70,
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  decoration: BoxDecoration(color: app.screen == k ? C.accl : Colors.transparent, borderRadius: BorderRadius.circular(12)),
+                  child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    Icon(_icons[k], size: 20, color: app.screen == k ? C.acc : C.mute),
+                    const VGap(2),
+                    Text(kScreenName[k]!, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(size: 10.5, w: app.screen == k ? w6 : w5, color: app.screen == k ? C.acc : C.mute)),
+                  ]),
+                ),
+              ),
             ),
           ),
       ]),
@@ -176,7 +215,7 @@ class _Header extends StatelessWidget {
       ],
     );
     return Container(
-      height: 52,
+      height: 56,
       padding: EdgeInsets.symmetric(horizontal: narrow ? 12 : 24),
       decoration: BoxDecoration(color: C.card, border: Border(bottom: BorderSide(color: C.line))),
       child: SafeArea(
@@ -188,7 +227,9 @@ class _Header extends StatelessWidget {
           if (!narrow && app.isDoc)
             Padding(padding: const EdgeInsets.only(right: 10), child: Pill(preset, bg: C.soft, fg: C.mute, onTap: () => app.goTo('desk', 'svc'))),
           if (!narrow)
-            Builder(builder: (bc) {
+            ListenableBuilder(
+              listenable: app.chrome,
+              builder: (bc, _) {
               final s = app.saveState;
               final icon = switch (s) {
                 0 => Icons.cloud_off,
@@ -208,16 +249,27 @@ class _Header extends StatelessWidget {
                 2 => 'Saved online',
                 _ => 'Saved on device and online',
               };
+              final chip = switch (s) {
+                0 => C.ambl,
+                2 => C.bluel,
+                _ => C.accl,
+              };
               return GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: () => showInfo(bc, 'sync'),
                 child: Padding(
                   padding: const EdgeInsets.only(right: 12),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(icon, size: 14, color: color),
-                    const HGap(4),
-                    Text(label, style: ts(size: 12, color: C.mute)),
-                  ]),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    curve: Curves.easeOut,
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(color: chip, borderRadius: BorderRadius.circular(99)),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(icon, size: 14, color: color),
+                      const HGap(4),
+                      Text(label, style: ts(size: 12, w: w5, color: color)),
+                    ]),
+                  ),
                 ),
               );
             }),

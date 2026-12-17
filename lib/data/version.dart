@@ -1,6 +1,6 @@
 // App versioning and changelog. Bump [kAppVersion] on every release and add an
 // entry to [kChangelog] (newest first).
-const String kAppVersion = '1.1';
+const String kAppVersion = '1.3';
 
 class ChangeLogEntry {
   final String version;
@@ -10,6 +10,14 @@ class ChangeLogEntry {
 }
 
 const List<ChangeLogEntry> kChangelog = [
+  ChangeLogEntry('1.3', '2026-12-17', [
+    'The side menu highlight follows the page you open.',
+    'Prescription print writes the instruction in Urdu, after the dose.',
+  ]),
+  ChangeLogEntry('1.2', '2026-12-16', [
+    'Smoother screens: the open page is no longer rebuilt on every save.',
+    'Teal primary buttons, softer cards, and a short fade when you change section.',
+  ]),
   ChangeLogEntry('1.1', '2026-12-16', [
     'Wiping the clinic also replaces the cloud backup, so the old records are not synced back.',
     'MR numbers stay unique when records arrive from another device.',

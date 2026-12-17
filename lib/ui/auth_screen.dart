@@ -145,11 +145,17 @@ class _LockScreenState extends State<LockScreen> {
           const VGap(14),
           Row(mainAxisAlignment: MainAxisAlignment.center, children: [
             for (var i = 0; i < 4; i++)
-              Container(
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 120),
+                curve: Curves.easeOut,
                 width: 14,
                 height: 14,
                 margin: const EdgeInsets.symmetric(horizontal: 8),
-                decoration: BoxDecoration(shape: BoxShape.circle, color: i < _pin.length ? C.ink : C.line),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: i < _pin.length ? C.acc : Colors.transparent,
+                  border: Border.all(color: i < _pin.length ? C.acc : C.line, width: 1.5),
+                ),
               ),
           ]),
           const VGap(18),

@@ -45,6 +45,26 @@ ThemeData buildTheme({bool dark = false}) {
     scaffoldBackgroundColor: C.bg,
     canvasColor: C.card,
     splashFactory: InkRipple.splashFactory,
+    visualDensity: VisualDensity.standard,
+    scrollbarTheme: ScrollbarThemeData(
+      thickness: const WidgetStatePropertyAll(8),
+      radius: const Radius.circular(8),
+      thumbColor: WidgetStatePropertyAll(C.faint.withValues(alpha: .45)),
+      crossAxisMargin: 2,
+    ),
+    tooltipTheme: TooltipThemeData(
+      waitDuration: const Duration(milliseconds: 400),
+      decoration: BoxDecoration(color: C.ink, borderRadius: BorderRadius.circular(8)),
+      textStyle: ts(size: 12, color: C.bg),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+    ),
+    pageTransitionsTheme: const PageTransitionsTheme(builders: {
+      TargetPlatform.android: FadeUpwardsPageTransitionsBuilder(),
+      TargetPlatform.iOS: FadeUpwardsPageTransitionsBuilder(),
+      TargetPlatform.windows: FadeUpwardsPageTransitionsBuilder(),
+      TargetPlatform.linux: FadeUpwardsPageTransitionsBuilder(),
+      TargetPlatform.macOS: FadeUpwardsPageTransitionsBuilder(),
+    }),
   );
 }
 
@@ -78,7 +98,12 @@ class AppCard extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         margin: margin,
         padding: padding,
-        decoration: BoxDecoration(color: color ?? C.card, borderRadius: BorderRadius.circular(14), border: Border.all(color: C.line)),
+        decoration: BoxDecoration(
+          color: color ?? C.card,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: C.line),
+          boxShadow: C.isDark ? null : const [BoxShadow(color: Color(0x0C000000), blurRadius: 16, offset: Offset(0, 4))],
+        ),
         child: child,
       );
 }
@@ -181,7 +206,7 @@ class Note2 extends StatelessWidget {
         width: double.infinity,
         margin: const EdgeInsets.only(top: 12),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-        decoration: BoxDecoration(color: const Color(0xFFF6F6F5), borderRadius: BorderRadius.circular(10)),
+        decoration: BoxDecoration(color: C.soft, borderRadius: BorderRadius.circular(10)),
         child: DefaultTextStyle(style: ts(size: 13, color: C.mute), child: child),
       );
 }
@@ -200,19 +225,20 @@ class Btn extends StatelessWidget {
   Widget build(BuildContext context) {
     final on = onTap != null;
     final r = BorderRadius.circular(sm ? 8 : 10);
+    final priFg = C.isDark ? const Color(0xFF042F2E) : Colors.white;
     final btn = Opacity(
       opacity: on ? 1 : .5,
       child: Material(
-        color: pri ? C.ink : C.card,
-        shape: RoundedRectangleBorder(borderRadius: r, side: BorderSide(color: pri ? C.ink : C.line)),
+        color: pri ? C.acc : C.card,
+        shape: RoundedRectangleBorder(borderRadius: r, side: BorderSide(color: pri ? C.acc : C.line)),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
           child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: sm ? 30 : 42),
+            constraints: BoxConstraints(minHeight: sm ? 32 : 42),
             child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: sm ? 11 : 16, vertical: sm ? 4 : 9),
-              child: Center(widthFactor: 1, child: Text(label, textAlign: TextAlign.center, style: ts(size: sm ? 12 : 14, w: w6, color: pri ? C.bg : C.ink))),
+              padding: EdgeInsets.symmetric(horizontal: sm ? 12 : 16, vertical: sm ? 4 : 9),
+              child: Center(widthFactor: 1, child: Text(label, textAlign: TextAlign.center, style: ts(size: sm ? 12.5 : 14, w: w6, color: pri ? priFg : C.ink))),
             ),
           ),
         ),
@@ -590,7 +616,7 @@ InputDecoration fieldDeco({String? hint, bool enabled = true, Widget? suffix, bo
     border: b(C.line),
     enabledBorder: b(C.line),
     disabledBorder: b(C.line),
-    focusedBorder: b(const Color(0xFF9BCFC8)),
+    focusedBorder: OutlineInputBorder(borderRadius: r, borderSide: BorderSide(color: C.acc, width: 1.5)),
     suffixIcon: suffix,
     suffixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 36),
   );

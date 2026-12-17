@@ -39,4 +39,15 @@ void main() {
     final hasRx = doc.blocks.any((b) => b is PSec && b.text == 'Prescription');
     expect(hasRx, isTrue);
   });
+
+  test('prescription prints the instruction in Urdu after the dose', () {
+    final a = AppState();
+    a.loadDemo();
+    app = a;
+    final p = a.patients.first;
+    p.rx.add(RxLine(id: 'd1', pat: '1+0+1', days: 5, qty: 10, ins: 'After meals', spoon: 'tsp', src: 'int'));
+    final text = rxPaper(p, true).blocks.whereType<PLine>().expand((b) => b.spans).map((s) => s.t).join('\n');
+    expect(text, contains('ایک صبح، ایک شام، ایک چائے کا چمچ، کھانے کے بعد'));
+    expect(text.contains('After meals'), isFalse);
+  });
 }

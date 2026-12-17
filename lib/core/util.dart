@@ -164,3 +164,15 @@ String doseUrdu(String pat) {
 
 /// Urdu for a spoon size: teaspoon / tablespoon.
 String spoonUrdu(String spoon) => spoon == 'tbsp' ? 'ایک کھانے کا چمچ' : 'ایک چائے کا چمچ';
+
+/// Urdu for the timing chips shown on the prescription (After meals, and so on).
+String insUrdu(String ins) {
+  const known = {
+    'After meals': 'کھانے کے بعد',
+    'Before meals': 'کھانے سے پہلے',
+    'Before breakfast': 'ناشتے سے پہلے',
+    'At night': 'رات کو',
+    'If needed': 'حسب ضرورت',
+  };
+  return known[ins] ?? ins;
+}

@@ -15,7 +15,15 @@ Widget queueScreen(BuildContext context) {
   final ap4 = ap.take(4).toList();
   final fu = app.patients.where((p) => p.fuDate.isNotEmpty && dayDiff(t, p.fuDate) <= 3).toList();
   final first = app.role == 'reception' ? 'bill' : app.role == 'lhv' ? 'rx' : 'consult';
-  Widget tile(String l, String v) => AppCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Hint(l), const VGap(4), Text(v, style: ts(size: 26, w: w65, ls: -.5))]));
+  Widget tile(String l, String v, Color accent) => AppCard(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Container(width: 22, height: 3, decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(2))),
+          const VGap(8),
+          Hint(l),
+          const VGap(2),
+          Text(v, style: ts(size: 28, w: w65, ls: -.6, color: C.ink)),
+        ]),
+      );
 
   final queue = AppCard(
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -91,7 +99,7 @@ Widget queueScreen(BuildContext context) {
       app.pt = 'new';
       app.go('reg');
     })),
-    TileRow([tile('Waiting', '$w'), tile('Seen today', '${P.length - w}'), tile('Collected', pkr(col)), tile('Appointments left', '${ap.length}')]),
+    TileRow([tile('Waiting', '$w', C.acc), tile('Seen today', '${P.length - w}', C.blue), tile('Collected', pkr(col), C.amb), tile('Appointments left', '${ap.length}', C.faint)]),
     const VGap(16),
     Cols([ColW(queue, flex: 1.8), ColW(Column(children: [apCard, fuCard]))], breakpoint: 800),
   ]);

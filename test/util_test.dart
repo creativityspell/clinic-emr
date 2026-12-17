@@ -32,4 +32,14 @@ void main() {
       expect(spoonUrdu('tbsp'), 'ایک کھانے کا چمچ');
     });
   });
+
+  group('insUrdu', () {
+    test('meal timing chips', () {
+      expect(insUrdu('After meals'), 'کھانے کے بعد');
+      expect(insUrdu('Before meals'), 'کھانے سے پہلے');
+      expect(insUrdu('Before breakfast'), 'ناشتے سے پہلے');
+      expect(insUrdu('At night'), 'رات کو');
+      expect(insUrdu('If needed'), 'حسب ضرورت');
+    });
+  });
 }
